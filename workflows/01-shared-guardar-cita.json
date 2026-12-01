@@ -1,0 +1,391 @@
+{
+  "name": "01 - [SHARED] DentaPlus - Guardar Cita",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "98a46376-6c5d-4ef9-ab59-dbff4624a7e7",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $json.sheets_id || $json.body?.sheets_id || '<REDACTED>' }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Pacientes",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Telefono": "={{ (() => { let p = {}; try { p = JSON.parse($('Execute Workflow Trigger').first().json.query || '{}'); } catch(e) {} const d = $('Execute Workflow Trigger').first().json || {}; return String(p.patient_phone || p.telefono || d.patient_phone || d.telefono || d.body?.patient_phone || d.body?.telefono || '').replace(/\\D/g, ''); })() }}",
+            "ID": "={{ 'PAC-' + $now.toFormat('yyyyMMddHHmmss') }}",
+            "Nombre": "={{ (() => { let p = {}; try { p = JSON.parse($('Execute Workflow Trigger').first().json.query || '{}'); } catch(e) {} const d = $('Execute Workflow Trigger').first().json || {}; return p.patient_name || p.nombre || d.patient_name || d.nombre || d.body?.patient_name || d.body?.nombre || d.body?.cliente_nombre || ''; })() }}",
+            "Email": "={{ $json.patient_email || $json.body?.patient_email || $json.email || $json.body?.email || '' }}",
+            "Fecha_nacimiento": "={{ $json.fecha_nacimiento || $json.body.fecha_nacimiento || '' }}",
+            "Notas": "={{ (() => { let p = {}; try { p = JSON.parse($('Execute Workflow Trigger').first().json.query || '{}'); } catch(e) {} const d = $('Execute Workflow Trigger').first().json || {}; const canal = String(p.canal || d.canal || '').toLowerCase().trim(); return canal === 'web' ? 'Reserva realizada desde la web' : 'Reserva realizada desde whatsapp'; })() }}",
+            "Fecha_registro": "={{ $now.toFormat('yyyy-MM-dd HH:mm:ss') }}"
+          },
+          "matchingColumns": [
+            "Telefono"
+          ],
+          "schema": [
+            {
+              "id": "ID",
+              "displayName": "ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Nombre",
+              "displayName": "Nombre",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Telefono",
+              "displayName": "Telefono",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Fecha_nacimiento",
+              "displayName": "Fecha_nacimiento",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Notas",
+              "displayName": "Notas",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Fecha_registro",
+              "displayName": "Fecha_registro",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "e9e454a8-2fec-4d85-b16b-3c77e8ffb649",
+      "name": "Registrar o Actualizar Cliente",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        272,
+        0
+      ],
+      "credentials": {
+        "googleApi": {
+          "id": "<REDACTED>",
+          "name": "<REDACTED>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Execute Workflow Trigger').item.json.sheets_id || $('Execute Workflow Trigger').item.json.body?.sheets_id || $json.sheets_id || '<REDACTED>' }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Citas",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Event_ID_Google": "={{ (() => { let p = {}; try { p = JSON.parse($('Execute Workflow Trigger').first().json.query || '{}'); } catch(e) {} const d = $('Execute Workflow Trigger').first().json || {}; return p.google_event_id || p.eventId || p.event_id || p.id || d.google_event_id || d.eventId || d.event_id || ''; })() }}",
+            "Paciente_Nombre": "={{ (() => { let p = {}; try { p = JSON.parse($('Execute Workflow Trigger').first().json.query || '{}'); } catch(e) {} const d = $('Execute Workflow Trigger').first().json || {}; return p.patient_name || d.patient_name || ''; })() }}",
+            "Paciente_Telefono": "={{ (() => { let p = {}; try { p = JSON.parse($('Execute Workflow Trigger').first().json.query || '{}'); } catch(e) {} const d = $('Execute Workflow Trigger').first().json || {}; return String(p.patient_phone || d.patient_phone || '').replace(/\\D/g, ''); })() }}",
+            "Fecha_Cita": "={{ (() => { let p = {}; try { p = JSON.parse($('Execute Workflow Trigger').first().json.query || '{}'); } catch(e) {} const d = $('Execute Workflow Trigger').first().json || {}; return p.appointment_date || d.appointment_date || ''; })() }}",
+            "Hora_Cita": "={{ (() => { let p = {}; try { p = JSON.parse($('Execute Workflow Trigger').first().json.query || '{}'); } catch(e) {} const d = $('Execute Workflow Trigger').first().json || {}; return p.appointment_time || d.appointment_time || ''; })() }}",
+            "Tipo_Cita": "={{ (() => { let p = {}; try { p = JSON.parse($('Execute Workflow Trigger').first().json.query || '{}'); } catch(e) {} const d = $('Execute Workflow Trigger').first().json || {}; return p.service || d.service || 'Consulta General'; })() }}",
+            "Estado": "={{ $('Execute Workflow Trigger').item.json.status || $('Execute Workflow Trigger').item.json.estado || 'Confirmada' }}",
+            "Notas": "={{ (() => { let p = {}; try { p = JSON.parse($('Execute Workflow Trigger').first().json.query || '{}'); } catch(e) {} const d = $('Execute Workflow Trigger').first().json || {}; const servicio = String(p.service || d.service || '').trim(); let rawNota = String(p.notes || p.notas || d.notes || d.notas || '').replace(/reserva realizada desde (whatsapp|la web)\\s*[-–]?\\s*/gi, '').trim(); if (servicio && rawNota.toLowerCase().startsWith(servicio.toLowerCase())) { rawNota = rawNota.slice(servicio.length).replace(/^\\s*[-–|:]\\s*/, '').trim(); } rawNota = rawNota.replace(/^(odont[óo]logo\\s*:\\s*)+/i, '').trim(); const extra = String(p.observaciones || p.motivo || p.detalle || d.observaciones || d.motivo || '').trim(); const partes = []; if (rawNota) partes.push(`Odontólogo: ${rawNota}`); if (extra && !partes.join(' ').toLowerCase().includes(extra.toLowerCase())) partes.push(`Detalle: ${extra}`); return partes.length ? partes.join(' | ') : 'Odontólogo: Sin preferencia'; })() }}",
+            "ID": "={{ $now.toFormat('yyyyMMddHHmmss') }}",
+            "Recordatorio_24h": "=false",
+            "Recordatorio_1h": "=false",
+            "Fecha_creacion": "={{ $now.toFormat('yyyy-MM-dd HH:mm:ss') }}",
+            "Recordatorio_12h": "=false"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "ID",
+              "displayName": "ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Event_ID_Google",
+              "displayName": "Event_ID_Google",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Paciente_Nombre",
+              "displayName": "Paciente_Nombre",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Paciente_Telefono",
+              "displayName": "Paciente_Telefono",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Fecha_Cita",
+              "displayName": "Fecha_Cita",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Hora_Cita",
+              "displayName": "Hora_Cita",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Tipo_Cita",
+              "displayName": "Tipo_Cita",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Estado",
+              "displayName": "Estado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Notas",
+              "displayName": "Notas",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Recordatorio_24h",
+              "displayName": "Recordatorio_24h",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Recordatorio_12h",
+              "displayName": "Recordatorio_12h",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Recordatorio_1h",
+              "displayName": "Recordatorio_1h",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Fecha_creacion",
+              "displayName": "Fecha_creacion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "10c129be-132a-47d3-ba5f-35e80265d399",
+      "name": "Guardar en Citas",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        608,
+        0
+      ],
+      "credentials": {
+        "googleApi": {
+          "id": "<REDACTED>",
+          "name": "<REDACTED>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { success: true, message: 'Cita guardada exitosamente. Paciente registrado/actualizado en base de datos.' } }];"
+      },
+      "id": "73bc3fc4-093f-4985-8350-c3500dd33312",
+      "name": "Confirmar exito",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        864,
+        0
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Registrar o Actualizar Cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar o Actualizar Cliente": {
+      "main": [
+        [
+          {
+            "node": "Guardar en Citas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar en Citas": {
+      "main": [
+        [
+          {
+            "node": "Confirmar exito",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "<REDACTED>",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "<REDACTED>",
+  "meta": {
+    "instanceId": "<REDACTED>"
+  },
+  "id": "<REDACTED>",
+  "tags": [
+    {
+      "updatedAt": "2026-11-17T18:17:25.022Z",
+      "createdAt": "2026-11-17T18:17:25.022Z",
+      "id": "<REDACTED>",
+      "name": "Compartido DentaPlus"
+    }
+  ]
+}

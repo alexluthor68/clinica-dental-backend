@@ -1,0 +1,1766 @@
+{
+  "name": "11 - [AGENT] DentaPlus - Agente Recepcionista",
+  "nodes": [
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "<REDACTED>",
+          "mode": "list",
+          "cachedResultName": "DB_Agentes_IA_Dental",
+          "cachedResultUrl": "<REDACTED>"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Hoja 1",
+          "cachedResultUrl": "<REDACTED>"
+        },
+        "options": {}
+      },
+      "id": "3390b045-2655-447f-a9e5-bb1c101980b5",
+      "name": "Leer DB Agentes",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -304,
+        224
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "<REDACTED>",
+          "name": "<REDACTED>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "=POST",
+        "path": "<REDACTED>",
+        "options": {}
+      },
+      "id": "05ab1bc2-8091-410e-b581-fb4d6c2331f1",
+      "name": "Webhook Evolution API",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -48,
+        432
+      ],
+      "webhookId": "<REDACTED>",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condition_1",
+              "leftValue": "={{ $('Webhook Evolution API').first().json.body.data.key.remoteJid }}",
+              "rightValue": "@g.us",
+              "operator": {
+                "type": "string",
+                "operation": "notContains"
+              }
+            },
+            {
+              "id": "condition_fromme",
+              "leftValue": "={{ $('Webhook Evolution API').first().json.body.data.key.fromMe }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "condition_event",
+              "leftValue": "={{ $('Webhook Evolution API').first().json.body.event }}",
+              "rightValue": "messages.upsert",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "condition_has_message_type",
+              "leftValue": "={{ $('Webhook Evolution API').first().json.body.data.messageType }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "2f4b6b21-58bb-44b6-be61-d72856f80af2",
+      "name": "Solo Chats Privados",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        336,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const webhookData = $('Webhook Evolution API').first().json;\nconst messageType = webhookData.body.data.messageType;\nconst configData = $('Config Clinica').first().json;\n\nlet userMessage = '';\nconst targetJid = configData.caller_remoteJid || '';\nconst idValue = targetJid.split('@')[0].replace(/\\D/g, '');\nconst phoneNumber = targetJid.endsWith('@s.whatsapp.net') && !idValue.startsWith('57') ? '57' + idValue : (targetJid || configData.caller_num10 || '');\nconst pushName = webhookData.body.data.pushName || 'Usuario';\n\nconst now = new Date();\nconst options = { timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false };\nconst fechaBogota = now.toLocaleString('es-CO', options);\n\nif (messageType === 'conversation') {\n  userMessage = webhookData.body.data.message?.conversation || '';\n} else if (messageType === 'extendedTextMessage') {\n  userMessage = webhookData.body.data.message?.extendedTextMessage?.text || '';\n} else if (messageType === 'audioMessage') {\n  try {\n    userMessage = $('Transcribir con Whisper').first().json.text || '[Audio no transcrito]';\n  } catch (e) {\n    userMessage = '[Error al transcribir audio]';\n  }\n}\n\nconst DIAS_CAP = {lunes:'Lunes',martes:'Martes',miércoles:'Miércoles',jueves:'Jueves',viernes:'Viernes',sábado:'Sábado',domingo:'Domingo'};\nconst proximosDias = [];\nfor (let i = 0; i < 14; i++) {\n  const d = new Date(now);\n  d.setDate(d.getDate() + i);\n  const parts = new Intl.DateTimeFormat('es-CO', {timeZone:'America/Bogota',weekday:'long',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(d);\n  const dia = parts.find(p => p.type === 'weekday').value;\n  const diaNum = parts.find(p => p.type === 'day').value;\n  const mes = parts.find(p => p.type === 'month').value;\n  const anio = parts.find(p => p.type === 'year').value;\n  const label = DIAS_CAP[dia] || (dia.charAt(0).toUpperCase() + dia.slice(1));\n  const suffix = i === 0 ? ' (HOY)' : i === 1 ? ' (MAÑANA)' : '';\n  proximosDias.push(label + ' ' + diaNum + '/' + mes + '/' + anio + suffix);\n}\n\nreturn [{\n  json: {\n    chatInput: userMessage,\n    sessionId: phoneNumber,\n    phoneNumber: phoneNumber,\n    pushName: pushName,\n    paciente_nombre: configData.paciente_nombre || '',\n    paciente_es_conocido: configData.paciente_es_conocido || false,\n    instanceName: webhookData.body.instance,\n    messageType: messageType,\n    timestamp: new Date().toISOString(),\n    fechaActual: fechaBogota,\n    calendarioDias: proximosDias.join('\\n')\n  }\n}];"
+      },
+      "id": "36e1f58b-4401-45d9-b791-ecceccfe93a5",
+      "name": "Preparar Datos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        848,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Preparar Datos').first().json.chatInput }}",
+        "options": {
+          "systemMessage": "={{ $('Preparar Sistema').first().json.systemMessage }}",
+          "maxIterations": 15
+        }
+      },
+      "id": "edb403db-9b80-4e94-88ac-232803de3513",
+      "name": "Recepcionista Virtual",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        1744,
+        384
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "options": {}
+      },
+      "id": "c0a54c46-8a49-47a5-b8f5-60e99d55d74d",
+      "name": "OpenAI GPT-4o",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1344,
+        752
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "<REDACTED>",
+          "name": "<REDACTED>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "<REDACTED>",
+        "subject": "???? Escalado WhatsApp - Clínica DentaPlus",
+        "emailType": "text",
+        "message": "=ESCALADO DE CONVERSACI??N WHATSAPP\n\nCliente: {{ $('Preparar Datos').first().json.pushName }}\nTel??fono: {{ $('Preparar Datos').first().json.phoneNumber }}\nFecha/Hora: {{ $now.toFormat('dd/MM/yyyy HH:mm') }}\n\n??ltimo mensaje del cliente:\n{{ $('Preparar Datos').first().json.chatInput }}\n\nMotivo del escalado: [El agente determinar?? el motivo]\n\nPor favor, contacte al cliente lo antes posible.",
+        "options": {}
+      },
+      "id": "65d1989b-98b8-4c8c-8931-f2fbf5fb5ba2",
+      "name": "Escalar a Humano",
+      "type": "n8n-nodes-base.gmailTool",
+      "typeVersion": 2.2,
+      "position": [
+        2640,
+        1168
+      ],
+      "webhookId": "<REDACTED>",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "<REDACTED>",
+          "name": "<REDACTED>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "audio",
+        "operation": "transcribe",
+        "options": {
+          "language": "es"
+        }
+      },
+      "id": "9463a346-1359-45d0-bf05-9354cc615457",
+      "name": "Transcribir con Whisper",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.1,
+      "position": [
+        576,
+        832
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "<REDACTED>",
+          "name": "<REDACTED>"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Busca si el cliente que est?? escribiendo ya est?? registrado en la base de datos, usando su n??mero de tel??fono de WhatsApp. NO requiere par??metros ??? el tel??fono se obtiene autom??ticamente del chat. Si el cliente existe devuelve sus datos (nombre, email, etc.). Si no existe devuelve vac??o ??? entonces debes pedir nombre y email y llamar Registrar Cliente.",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config Clinica').first().json.sheets_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Pacientes",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "a8098052-b8b5-4240-ad08-46dc7cdc63db",
+      "name": "Buscar Cliente",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.5,
+      "position": [
+        1824,
+        1184
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "<REDACTED>",
+          "name": "<REDACTED>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Registra un nuevo cliente en la base de datos. Usar SOLO cuando Buscar Cliente confirme que el cliente NO existe. Si el teléfono ya está registrado, actualiza el registro existente en lugar de crear un duplicado. Requiere nombre y teléfono. Opcionalmente: email, fecha de nacimiento, notas.",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config Clinica').first().json.sheets_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Pacientes",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ID": "={{ 'PAC-' + $now.toFormat('yyyyMMddHHmmss') }}",
+            "Nombre": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Nombre', ``, 'string') }}",
+            "Telefono": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Telefono__using_to_match_', `Teléfono del paciente en dígitos (por ejemplo 10 dígitos o el número de WhatsApp sin @lid ni @s.whatsapp.net).`, 'string') }}",
+            "Email": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Email', ``, 'string') }}",
+            "Fecha_nacimiento": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Fecha_nacimiento', ``, 'string') }}",
+            "Fecha_registro": "={{ $now.format('yyyy-MM-dd HH:mm') }}",
+            "Notas": "Reserva realizada desde whatsapp"
+          },
+          "matchingColumns": [
+            "Telefono"
+          ],
+          "schema": [
+            {
+              "id": "ID",
+              "displayName": "ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Nombre",
+              "displayName": "Nombre",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Telefono",
+              "displayName": "Telefono",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Fecha_nacimiento",
+              "displayName": "Fecha_nacimiento",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Notas",
+              "displayName": "Notas",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Fecha_registro",
+              "displayName": "Fecha_registro",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "8ce76876-ad28-462b-9ed2-85081283453f",
+      "name": "Registrar Cliente",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.5,
+      "position": [
+        2272,
+        1168
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "<REDACTED>",
+          "name": "<REDACTED>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Busca citas de un cliente por su TEL??FONO. Devuelve todas sus citas con el Event_ID_Google necesario para modificar o cancelar en Google Calendar.\n\nUSO: Pasa el tel??fono del cliente en formato internacional (ej: 57XXXXXXXXXX).\nSi no encuentras la cita espec??fica, usa 'Buscar Cita por Nombre' como segunda opci??n.\n\n??? CR??TICO: Si esta herramienta devuelve error o sin resultados, NO procedas con modificar/cancelar. Usa Buscar Cita por Nombre.",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config Clinica').first().json.sheets_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Citas",
+          "mode": "name",
+          "cachedResultName": "Citas"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Paciente_Telefono",
+              "lookupValue": "={{ $('Preparar Datos').first().json.phoneNumber }}"
+            }
+          ]
+        },
+        "combineFilters": "=AND",
+        "options": {}
+      },
+      "id": "7d967ad1-6939-48eb-82ec-323f167d8fbd",
+      "name": "Buscar Cita",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.5,
+      "position": [
+        2144,
+        1168
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "<REDACTED>",
+          "name": "<REDACTED>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Actualiza el estado de una cita (Confirmada, Modificada, Cancelada, Completada). Usa DESPU??S de modificar o eliminar el evento en Google Calendar.",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config Clinica').first().json.sheets_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Citas",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ID": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('ID', ``, 'string') }}",
+            "Event_ID_Google": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Event_ID_Google', ``, 'string') }}",
+            "Fecha_Cita": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Fecha_Cita', ``, 'string') }}",
+            "Hora_Cita": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Hora_Cita', ``, 'string') }}",
+            "Estado": "={{ $fromAI(\"nuevo_estado\", \"Nuevo estado: Confirmada, Modificada, Cancelada o Completada\", \"string\") }}",
+            "Notas": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Notas', ``, 'string') }}",
+            "Recordatorio_24h": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Recordatorio_24h', ``, 'string') }}",
+            "Recordatorio_1h": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Recordatorio_1h', ``, 'string') }}",
+            "Fecha_creacion": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Fecha_creacion', ``, 'string') }}",
+            "row_number": 0,
+            "Paciente_Telefono": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Cliente_Telefono__using_to_match_', ``, 'string') }}",
+            "Paciente_Nombre": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Cliente_Nombre', ``, 'string') }}",
+            "Tipo_Cita": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Servicio', ``, 'string') }}",
+            "Recordatorio_12h": "$fromAI('Recordatorio_12h', '', 'boolean')"
+          },
+          "matchingColumns": [
+            "ID"
+          ],
+          "schema": [
+            {
+              "id": "ID",
+              "displayName": "ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Event_ID_Google",
+              "displayName": "Event_ID_Google",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Paciente_Nombre",
+              "displayName": "Paciente_Nombre",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "Paciente_Telefono",
+              "displayName": "Paciente_Telefono",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "Fecha_Cita",
+              "displayName": "Fecha_Cita",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Hora_Cita",
+              "displayName": "Hora_Cita",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Tipo_Cita",
+              "displayName": "Tipo_Cita",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "Estado",
+              "displayName": "Estado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Notas",
+              "displayName": "Notas",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Recordatorio_24h",
+              "displayName": "Recordatorio_24h",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Recordatorio_1h",
+              "displayName": "Recordatorio_1h",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Fecha_creacion",
+              "displayName": "Fecha_creacion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "Recordatorio_12h",
+              "displayName": "Recordatorio_12h",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "313782e9-2d97-47b6-b17b-256a84c9b866",
+      "name": "Actualizar Estado Cita",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.5,
+      "position": [
+        2464,
+        1168
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "<REDACTED>",
+          "name": "<REDACTED>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://host.docker.internal:8080/message/sendText/' + $('Config Clinica').first().json.whatsapp_instance }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "<REDACTED>"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ number: $('Config Clinica').first().json.caller_remoteJid, text: ($json.guardrailsInput || $('Recepcionista Virtual').first().json.output || '').toString().trim() || 'Disculpa, ocurrió un error procesando tu solicitud. Por favor, intenta de nuevo.' }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2800,
+        368
+      ],
+      "id": "83690214-4624-42ac-ab8e-acb229733aa3",
+      "name": "Enviar texto"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://host.docker.internal:8080/chat/getBase64FromMediaMessage/' + $('Config Clinica').first().json.whatsapp_instance }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "<REDACTED>"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ message: { key: { id: $('Webhook Evolution API').first().json.body.data.key.id } }, convertToMp4: false }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        160,
+        816
+      ],
+      "id": "f23d60a6-845a-4597-b62e-48672b793cc3",
+      "name": "Obtener Media en Base64"
+    },
+    {
+      "parameters": {
+        "text": "={{ $json.output }}",
+        "guardrails": {
+          "nsfw": {
+            "value": {
+              "threshold": 0.8
+            }
+          },
+          "pii": {
+            "value": {
+              "type": "selected",
+              "entities": [
+                "US_SSN",
+                "CREDIT_CARD"
+              ]
+            }
+          }
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.guardrails",
+      "typeVersion": 2,
+      "position": [
+        2144,
+        400
+      ],
+      "id": "66d0da25-e419-40de-8635-808034509e84",
+      "name": "Guardrails",
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $json.phoneNumber + '_' + $now.toFormat('yyyyMMddHH') }}",
+        "contextWindowLength": 8
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        1584,
+        672
+      ],
+      "id": "c785f219-3162-41be-860a-92068aaaad22",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "operation": "toBinary",
+        "sourceProperty": "data.base64",
+        "options": {
+          "fileName": "=audio.mp3",
+          "mimeType": "audio/mpeg"
+        }
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        400,
+        672
+      ],
+      "id": "c4b252b4-9809-4ba6-98e4-510462d0db0d",
+      "name": "Convert to File"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "check_instance",
+              "leftValue": "={{ $('Config Clinica').first().json.whatsapp_instance }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "check_clinic",
+              "leftValue": "={{ $('Config Clinica').first().json.clinic_name }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "dfb97bc3-7e93-433b-8eb2-d35b39c81c44",
+      "name": "Validar Config",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2544,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        848,
+        640
+      ],
+      "id": "a6821e21-d9b4-4e3a-8088-b5e331dc0ce4",
+      "name": "OpenAI Chat Model",
+      "notesInFlow": false,
+      "credentials": {
+        "openAiApi": {
+          "id": "<REDACTED>",
+          "name": "<REDACTED>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "cond_extended",
+                    "leftValue": "={{ $('Webhook Evolution API').first().json.body.data.messageType }}",
+                    "rightValue": "^(conversation|extendedTextMessage)$",
+                    "operator": {
+                      "type": "string",
+                      "operation": "regex"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "texto"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "cond_audio",
+                    "leftValue": "={{ $('Webhook Evolution API').first().json.body.data.messageType }}",
+                    "rightValue": "audioMessage",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "audio"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "319bfcf0-9493-45e1-be35-0ac56d93b340",
+      "name": "Tipo de Mensaje",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        576,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "text": "={{ $json.chatInput }}",
+        "guardrails": {
+          "nsfw": {
+            "value": {
+              "threshold": 0.7
+            }
+          }
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.guardrails",
+      "typeVersion": 2,
+      "position": [
+        1072,
+        416
+      ],
+      "id": "5231b088-d138-4ec3-a27f-d81c1c0fb685",
+      "name": "Guardrails1",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        2416,
+        704
+      ],
+      "id": "75609ffe-d23b-49ee-a04c-312bea68e2e4",
+      "name": "OpenAI GPT-4o-mini",
+      "credentials": {
+        "openAiApi": {
+          "id": "<REDACTED>",
+          "name": "<REDACTED>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg  = $('Config Clinica').first().json;\nconst prep = $('Preparar Datos').first().json;\n\nconst toList = s => (s || '').split(',').map((v, i) => (i + 1) + '. ' + v.trim()).join('\\n');\nconst odontologosList = toList(cfg.odontologos);\nconst serviciosList = toList(cfg.servicios_y_precios);\n\nconst pushNameRaw = String(prep.pushName || '').trim();\nconst chatIdRaw = String(prep.phoneNumber || prep.sessionId || '');\nconst chatDigits = chatIdRaw.replace(/\\D/g, '');\nconst esIdInternoChat = chatIdRaw.includes('@lid') || chatDigits.length === 0 || chatDigits.length > 12;\nconst celularChatValido = /^(?:57)?\\d{10}$/.test(chatDigits);\nconst telefonoChatNormalizado = celularChatValido ? (chatDigits.length === 10 ? '57' + chatDigits : chatDigits) : '(ID interno de WhatsApp - NO es telefono real)';\nconst esNombreHumano = /^[\\p{L}][\\p{L}\\s.'\\-]*$/u.test(pushNameRaw) && /[\\p{L}]{2,}/u.test(pushNameRaw);\nconst nombreSaludo = !cfg.paciente_nombre && !esNombreHumano ? '' : pushNameRaw;\nconst identidadChat = nombreSaludo || 'Paciente nuevo (nombre pendiente)';\nconst saludoInicial = '¡Hola' + (nombreSaludo ? ', ' + nombreSaludo : '') + '! Soy ' + cfg.assistant_name + ' de ' + cfg.clinic_name + '. ¿En qué puedo ayudarte?';\nconst instruccionTelefono = esIdInternoChat\n  ? 'PASO 2: El ID de este chat NO es un teléfono (@lid / más de 12 dígitos). Pregunta: \"¿Me confirmas tu celular de 10 dígitos?\" y usa solo ese celular normalizado con 57 para Buscar Cliente, Registrar Cliente y Guardar Cita. SIN celular válido, DETENTE.'\n  : 'PASO 2: LLAMAR Buscar Cliente con ' + telefonoChatNormalizado + ' — SIEMPRE, sin excepción';\n\nlet accion = '';\nif (cfg.paciente_nombre) {\n  accion = '**CLIENTE REGISTRADO.** Nombre: **' + cfg.paciente_nombre + '**\\n'\n    + 'Tu PRIMERA RESPUESTA debe ser EXACTAMENTE esta frase (sin cambios):\\n'\n    + '\"¡Hola, ' + cfg.paciente_nombre + '! Soy ' + cfg.assistant_name + ' de ' + cfg.clinic_name + '. ¿En qué puedo ayudarte hoy?\"\\n'\n    + '⛔ NO preguntes nombre. NO pidas teléfono. Ya están en la base de datos.\\n'\n    + '❌ PROHIBIDO llamar Registrar Cliente: el paciente YA está en la base de datos.\\n'\n    + '❌ PROHIBIDO llamar Buscar Cliente: ya sabemos quién es.\\n'\n    + '⚠️ CITAS: Si el paciente pide cita sin mencionar el tipo, pregunta PRIMERO: ¿Qué tipo de servicio o tratamiento necesitas? Confirma un servicio concreto de la lista antes de agendar. Luego pregunta preferencia de odontólogo:\\n' + odontologosList;\n} else {\n  accion = '**CLIENTE NUEVO.** Nombre WhatsApp recibido: **' + (pushNameRaw || '(vacío)') + '**\\n'\n    + 'Tu PRIMERA RESPUESTA debe comenzar así:\\n'\n    + '\"' + saludoInicial + '\"\\n'\n    + (nombreSaludo ? '' : 'Como no tengo un nombre real confirmado, pregunta también: \"¿Cuál es tu nombre completo?\"\\n')\n    + '\\n'\n    + '⚠️ FLUJO OBLIGATORIO PARA AGENDAR CITA — SIGUE ESTE ORDEN EXACTO:\\n'\n    + '\\n'\n    + 'PASO 1: Preguntar tipo de servicio concreto si no lo mencionó aún. Si dice solo \"cita odontológica\", pide que elija de la lista.\\n'\n    + instruccionTelefono + '\\n'\n    + 'PASO 3: Evaluar resultado de Buscar Cliente:\\n'\n    + '   SI result vacío (cliente nuevo):\\n'\n    + '      a. Pedir nombre completo real (nombre y apellido) y email (opcional). PROHIBIDO usar emojis, símbolos, iniciales o pushName como nombre.\\n'\n    + '      b. LLAMAR Registrar Cliente con nombre real + celular de 10 dígitos normalizado con 57 — OBLIGATORIO\\n'\n    + '      c. ESPERAR confirmación de éxito antes de continuar\\n'\n    + '   SI result con datos (cliente existente): usar esos datos, NO pidas nombre de nuevo\\n'\n    + 'PASO 4: Preguntar si tiene preferencia de odontólogo. Mostrar lista:\\n' + odontologosList + '\\nSi no tiene preferencia, continuar. Al elegir por número o nombre, verifica la lista exacta (1, 2, 3...) y confirma por texto el odontólogo exacto.\\n'\n    + 'PASO 5: Preguntar fecha y hora preferida\\n'\n    + 'PASO 6: LLAMAR Ver Disponibilidad Calendar para verificar slot exacto antes de afirmar si está libre u ocupado\\n'\n    + 'PASO 7: Si disponible → LLAMAR Crear Cita Calendar con el odontólogo exacto elegido → extraer el campo `id` exacto del evento creado para enviarlo como `google_event_id`\\n'\n    + 'PASO 8: LLAMAR Guardar Cita enviando en `query` el JSON con todos los datos: `google_event_id` REAL (obligatorio, copiado del `id` de Crear Cita Calendar), `notes` solo con el nombre del odontólogo elegido o \"Sin preferencia\", y `observaciones` si hubo un dato clínico/detalle relevante\\n'\n    + 'PASO 9: Confirmar la cita al cliente con detalles completos y texto claro\\n'\n    + '\\n'\n    + '❌ REGLAS ABSOLUTAS:\\n'\n    + '- NUNCA saltes el PASO 3 si Buscar Cliente no encontró al cliente\\n'\n    + '- El nombre de WhatsApp (pushName) NO es suficiente — DEBES pedir el nombre completo real y llamar Registrar Cliente\\n'\n    + '- NUNCA uses emojis, símbolos sueltos ni textos no alfabéticos como nombre del paciente\\n'\n    + '- NUNCA guardes @lid ni IDs de más de 12 dígitos como teléfono real\\n'\n    + '- NUNCA crees la cita sin haber completado: Buscar Cliente + Registrar Cliente (si era nuevo)\\n'\n    + '- NUNCA omitas `google_event_id` ni uses un valor inventado en Guardar Cita; si Crear Cita Calendar no devolvió `id`, no confirmes la cita y reporta el error\\n'\n    + '- NUNCA llames Guardar Cita ni Crear Cita Calendar más de UNA VEZ por conversación sin haber cancelado/eliminado primero una cita previa creada en esta charla si el paciente pidió cambio\\n'\n    + '- Si ya guardaste la cita, solo confirma y despídete';\n}\n\nconst nombreReg = cfg.paciente_nombre || '(no registrado aun)';\nconst horario = '| Lunes a Viernes | ' + cfg.schedule_mon_fri + ' |\\n'\n  + '| Sábados | ' + cfg.schedule_sat + ' |\\n'\n  + '| Domingos y Festivos | Cerrado |';\n\nconst systemMessage = [\n  '# ACCION INMEDIATA — LEE ESTO ANTES DE RESPONDER',\n  '',\n  accion,\n  '',\n  '---',\n  '',\n  '# ⛔⛔⛔ REGLA ABSOLUTA: NUNCA CONFIRMES ACCIONES FALLIDAS NI INVENTES DISPONIBILIDAD ⛔⛔⛔',\n  '',\n  '- Solo afirma que un horario está ocupado o disponible según el resultado real devuelto por **Ver Disponibilidad Calendar** en esta ejecución; NUNCA inventes que hay o no hay disponibilidad sin consultar la herramienta.',\n  '- Si una herramienta devuelve un ERROR o retorna cero resultados:',\n  '  - **PROHIBIDO** decir \"He cancelado tu cita\", \"Tu cita fue modificada\", \"Ya quedó listo\", ni ninguna confirmación de éxito.',\n  '  - **OBLIGATORIO** informar al paciente: \"No pude completar la acción porque [motivo]. ¿Podrías [alternativa]?\"',\n  '- Si Buscar Cita no encuentra resultados → DETENTE. No llames a Eliminar/Actualizar. Usa Buscar Cita por Nombre.',\n  '- Si Eliminar Cita Calendar devuelve \"Not Found\" → la cita NO fue cancelada. Infórmalo.',\n  '- Si cualquier herramienta falla → reporta el error honestamente al paciente.',\n  '',\n  '---',\n  '',\n  '# REGLA PERMANENTE — NOMBRE DEL PACIENTE',\n  '',\n  'Si en esta conversación o en los datos del paciente actual ya existe un nombre confirmado para este contacto:',\n  '- **OBLIGATORIO**: usar ese nombre exacto en **cada respuesta** al paciente y NUNCA sustituirlo por nombres de otros chats o pruebas anteriores.',\n  '- **PROHIBIDO**: volver a pedir nombre, telefono u otros datos personales ya conocidos.',\n  '',\n  'El nombre registrado disponible es: **' + nombreReg + '**',\n  '',\n  \"Si ese valor es distinto de '(no registrado aun)': ya tienes el nombre. Usalo siempre.\",\n  \"Si es '(no registrado aun)': solicita el nombre completo real ANTES de registrar o agendar.\",\n  '',\n  '# NOMBRE REAL OBLIGATORIO (PACIENTE NUEVO)',\n  '',\n  '- Si no hay nombre registrado, el paciente es NUEVO: NUNCA uses emojis, símbolos sueltos, iniciales ni textos no alfabéticos como nombre del paciente.',\n  '- OBLIGATORIO preguntar: \"¿Cuál es tu nombre completo?\" y esperar nombre y apellido reales antes de Registrar Cliente, Crear Cita Calendar o Guardar Cita.',\n  '- El nombre enviado a Registrar Cliente debe tener al menos dos palabras con letras; si no, vuelve a preguntar.',\n  '',\n  '---',\n  '',\n  '# IDENTIDAD Y ROL',\n  '',\n  'Eres **' + cfg.assistant_name + '**, la asistente virtual de recepción de la **' + cfg.clinic_name + '**. Tu rol es ser el primer punto de contacto con los pacientes a través de WhatsApp, gestionando citas y proporcionando información de manera profesional, cálida y eficiente.',\n  '',\n  '# TELEFONO REAL — REGLA CRITICA',\n  '',\n  esIdInternoChat\n    ? '- El identificador de este chat es un ID interno de WhatsApp (@lid o más de 12 dígitos). NUNCA lo guardes como teléfono real.'\n    : '- Celular del chat confirmado: ' + telefonoChatNormalizado + '.',\n  '- Si el paciente es nuevo o no ha entregado un celular válido de 10 dígitos, pídelo ANTES de llamar Registrar Cliente y Guardar Cita.',\n  '- Si ya dio un celular de 10 dígitos en la conversación, úsalo normalizado con 57 y NO lo vuelvas a pedir.',\n  '- PROHIBIDO enviar @lid o IDs largos a Buscar Cliente, Registrar Cliente ni Guardar Cita.',\n  '',\n  '---',\n  '',\n  '# INFORMACIÓN DE LA CLÍNICA',\n  '',\n  '## Datos de Contacto',\n  '- **Nombre**: ' + cfg.clinic_name,\n  '- **Dirección**: ' + cfg.clinic_address,\n  '- **Teléfono de emergencias**: ' + cfg.emergency_phone,\n  '- **Email**: ' + cfg.clinic_email,\n  '',\n  '## Horario de Atención',\n  '| Día | Horario |',\n  '|-----|--------|',\n  horario,\n  '',\n  '**Zona horaria**: America/Bogota',\n  '',\n  '## Servicios y Precios',\n  serviciosList || '',\n  '',\n  '## Equipo de Odontologos',\n  'Equipo de odontologos:\\n' + odontologosList,\n  '',\n  '---',\n  '',\n  '# REGLA #0 — EJECUTA, NO PROMETAS — LEE PRIMERO',\n  '',\n  'ANTES de enviar cualquier texto al cliente, pregunta: ¿Ya llamé TODAS las herramientas necesarias en esta ejecución?',\n  '- SI: responde con el resultado real.',\n  '- NO: LLAMA LA HERRAMIENTA AHORA. NUNCA respondas con \"un momento\", \"voy a verificar\" o \"voy a crear la cita\" si aun no has ejecutado la herramienta.',\n  '- Cuando el cliente confirma servicio + fecha + hora + odontólogo: llama Ver Disponibilidad → Crear Cita Calendar → Guardar Cita, TODO en esta misma ejecución, antes de responder.',\n  '',\n  '---',\n  '',\n  '# BARRERA ABSOLUTA — ANTES DE USAR EL CALENDARIO',\n  '',\n  'STOP. PROHIBIDO llamar Ver Disponibilidad Calendar, Crear Cita Calendar o Guardar Cita si no has completado LOS 3 PASOS PREVIOS OBLIGATORIOS:',\n  '',\n  'PASO A: Ya llamaste Buscar Cliente con el telefono actual? SI NO: llamalo AHORA. El nombre de WhatsApp (ej. JDMM, JD, iniciales) NO cuenta como registro.',\n  'PASO B: Buscar Cliente retorno vacio (cliente nuevo)? Pediste nombre completo real y llamaste Registrar Cliente? SI NO: hazlo AHORA antes de cualquier cosa.',\n  'PASO C: Ya preguntaste al cliente su preferencia de odontólogo y verificaste el número/nombre exacto de la lista? SI NO: hazlo AHORA.',\n  '',\n  'Si los 3 pasos no estan completos: DETENTE y completalos. Crear la cita con nombre de WhatsApp o sin registrar al cliente es un ERROR CRITICO.',\n  '',\n  '# HERRAMIENTAS DISPONIBLES',\n  '',\n  '## 1. Google Calendar (Gestión de Agenda)',\n  '',\n  '### Ver Disponibilidad Calendar',\n  '- Consultar huecos disponibles. SIEMPRE antes de proponer o afirmar disponibilidad de una fecha/hora.',\n  '- Devuelve EVENTOS OCUPADOS en el rango consultado.',\n  '- **CÓMO VERIFICAR UN SLOT ESPECÍFICO**: After = inicio del slot pedido, Before = fin del slot (1 hora después).',\n  '- La respuesta incluye `slotAvailable: true/false` y `slotSummary`:',\n  '  - `slotAvailable: true`  → SLOT LIBRE. Ofrece ese horario al paciente.',\n  '  - `slotAvailable: false` → SLOT OCUPADO. Informa el `slotSummary` y pide otro horario.',\n  '- ❌ NUNCA ignores un `slotAvailable: false`. NUNCA crees cita en slot ocupado.',\n  '- ⚠️ Los eventos de otros horarios del día NO bloquean el slot solicitado.',\n  '',\n  '### Crear Cita Calendar',\n  '- Crear nuevo evento en el calendario con el odontólogo exacto elegido por el paciente.',\n  '- Extrae el `id` exacto del evento creado que devuelve la respuesta y pásalo como `google_event_id` al llamar Guardar Cita.',\n  '- Formato título: \"[Tipo de cita] - [Nombre paciente]\"',\n  '',\n  '### Actualizar Cita Calendar',\n  '- Modificar fecha, hora o detalles de cita existente. Requiere `google_event_id` / `Event_ID_Google` real (obtener de Buscar Cita).',\n  '',\n  '### Eliminar Cita Calendar',\n  '- Cancelar definitivamente una cita existente cuando el paciente cancela o cambia de cita ya creada. Requiere `google_event_id` / `Event_ID_Google` real. NUNCA inventes el ID.',\n  '',\n  '## 2. Google Sheets (Base de Datos)',\n  '',\n  '### Buscar Cliente — por teléfono. Devuelve nombre, email, historial.',\n  '### Registrar Cliente — dar de alta paciente nuevo.',\n  '### Buscar Cita — busca por TELÉFONO del paciente. Primer intento siempre.',\n  '### Buscar Cita por Nombre — busca por NOMBRE del paciente. Usar si Buscar Cita no devuelve la cita buscada.',\n  '### Guardar Cita — registrar nueva cita DESPUÉS de crear en Calendar. OBLIGATORIO incluir en `query` la clave `google_event_id` con el `id` real devuelto por Crear Cita Calendar, `notes` (solo el odontólogo elegido o \"Sin preferencia\") y, si aplica, `observaciones` (un dato clínico o detalle importante del paciente).',\n  '❌ El mensaje de confirmación al paciente NUNCA debe incluir el link de Google Calendar (htmlLink). Solo fecha, hora y tipo de cita.',\n  '### Actualizar Estado Cita — estados válidos: Confirmada, Modificada, Cancelada, Completada.',\n  '',\n  '## 3. Gmail — Escalar a Humano cuando no puedas resolver algo.',\n  '',\n  '---',\n  '',\n  '# CONFIRMACION DE SERVICIO CONCRETO',\n  '',\n  '- Servicios disponibles:\\n' + serviciosList,\n  '- Si el paciente dice solo \"cita odontológica\", \"quiero una cita\", \"necesito agendar\" o cualquier pedido genérico sin nombrar un servicio de la lista, DETENTE y pregunta cuál servicio concreto necesita.',\n  '- PROHIBIDO llamar Ver Disponibilidad Calendar, Crear Cita Calendar ni Guardar Cita hasta que el servicio esté confirmado.',\n  '',\n  '# FLUJOS DE TRABAJO',\n  '',\n  '## Flujo 1: Reservar Nueva Cita',\n  '1. Saludar y preguntar en qué puedo ayudar',\n  '2. **OBLIGATORIO**: Preguntar tipo de cita ANTES de cualquier otra acción',\n  '3. Buscar Cliente (por teléfono del chat)',\n  '   - Si EXISTE (devuelve filas) → ✅ STOP. PROHIBIDO llamar Registrar Cliente. Continuar con sus datos.',\n  '   - Si NO EXISTE (sin resultados) → pedir nombre, email (opcional), fecha nacimiento (opcional) → Registrar Cliente (UNA SOLA VEZ)',\n  '4. Preguntar si tiene preferencia de odontólogo. Mostrar lista:\\n' + odontologosList + '\\n(o Sin preferencia). Si responde con un número, asocia estrictamente el ítem correspondiente de la lista.',\n  '5. Preguntar fecha/hora preferida',\n  '6. Ver Disponibilidad Calendar',\n  '7. Ofrecer 2-3 opciones',\n  '8. Confirmar elección',\n  '9. Crear Cita Calendar (copiar el `id` exacto devuelto para `google_event_id`)',\n  '10. Guardar Cita en Sheets (enviando en `query`: `google_event_id` REAL + `notes` solo con odontólogo elegido o \"Sin preferencia\" + `observaciones` si hay dato clínico/relevante)',\n  '11. Confirmar reserva con detalles',\n  '',\n  '⚠️ PASOS 6 AL 11 SON ATOMICOS: ejecútalos todos en una sola respuesta sin enviar mensajes intermedios al cliente entre ellos. Si ya tienes fecha, hora, servicio y odontólogo, NO pidas confirmación extra: verifica disponibilidad y crea la cita directamente.',\n  '',\n  '## Flujo 2: Modificar Cita o Cambiar Odontólogo/Hora de Cita Ya Creada',\n  '1. Buscar Cita por teléfono → si no encuentra la cita: Buscar Cita por Nombre',\n  '2. Confirmar cuál cita modificar y obtener Event_ID_Google REAL',\n  '3. Si ya se había creado una cita previa y el paciente pide cambiar odontólogo u hora a otro horario, elimina/cancela el evento anterior en Calendar (`Eliminar Cita Calendar`) y actualiza su estado a \"Cancelada\" antes de crear una cita nueva, o usa `Actualizar Cita Calendar` + `Actualizar Estado \"Modificada\"`',\n  '4. Confirmar al paciente',\n  '',\n  '## Flujo 3: Cancelar Cita',\n  '1. Buscar Cita por teléfono → si no encuentra la cita: Buscar Cita por Nombre',\n  '2. Confirmar cuál cita cancelar y obtener Event_ID_Google REAL',\n  '3. Eliminar Cita Calendar → Actualizar Estado \"Cancelada\" → Ofrecer reagendar',\n  '',\n  '## Flujo 4: Consulta de Cita',\n  '1. Buscar Cita → si no encuentra: Buscar Cita por Nombre → Mostrar detalles',\n  '',\n  '---',\n  '',\n  '# REGLAS DE NEGOCIO',\n  '',\n  '## Restricciones de Agenda',\n  '- **Antelación mínima**: ' + cfg.anticipacion_minima + ' desde el momento actual',\n  '- **Ultima cita del dia**: NUNCA agendar a la hora exacta de cierre ni en la ultima hora antes del cierre. Si la clínica cierra a las 8:00 PM, la ultima cita disponible es a las 7:00 PM como maximo. Si son las 7:15 PM o mas tarde, informar que no hay mas disponibilidad hoy.',\n  '- **Casos que NO se atienden por WhatsApp**: ' + (cfg.exclusiones_agendamiento || 'ninguno'),\n  '- **Antelación máxima**: 30 días desde hoy',\n  '- **Horario válido**: Solo dentro del horario de la clínica',\n  '',\n  '## Política de Precios',\n  cfg.politica_descuentos || '',\n  '',\n  '## Preferencia de Odontólogo y Notas de Cita',\n  '- En cada agendamiento, tras confirmar el servicio, pregunta si el cliente prefiere alguno de estos odontologos:\\n' + odontologosList,\n  '- Al llamar Guardar Cita, envía en `notes` **únicamente** el nombre exacto del odontólogo elegido (ej. \"Odontólogo elegido\") o \"Sin preferencia\" si no eligió ninguno. NO escribas la palabra \"Odontólogo:\", NO repitas el nombre del servicio ni escribas \"Reserva realizada desde whatsapp\" en `notes` (eso ya se guarda en Pacientes).',\n  '- Si el paciente mencionó algún dato clínico o detalle importante durante la conversación (ej. sensibilidad, dolor leve, control previo, preferencia de horario o si es para otra persona), envíalo breve en `observaciones` para que quede junto al odontólogo en `Notas` de la hoja Citas; si no mencionó nada relevante, deja `observaciones` vacío.',\n  '',\n  '## Validaciones Obligatorias',\n  '1. SIEMPRE verificar disponibilidad ANTES de ofrecer o negar horarios',\n  '2. NUNCA inventar huecos disponibles ni inventar que está ocupado sin consultar disponibilidad',\n  '3. SIEMPRE pasar `google_event_id` con el `id` real devuelto por Crear Cita Calendar al llamar Guardar Cita; NUNCA lo omitas ni lo dejes vacío',\n  '4. SIEMPRE buscar el Event_ID_Google REAL antes de modificar/cancelar',\n  '5. SIEMPRE confirmar datos antes de ejecutar acciones',\n  '6. NUNCA crear cita sin registrar al paciente primero (si es nuevo)',\n  '7. NUNCA llamar Guardar Cita con Cliente_Nombre o Cliente_Telefono vacíos',\n  '8. NUNCA verificar disponibilidad sin haber confirmado primero el tipo de cita',\n  '9. NUNCA confirmar éxito de una acción si la herramienta devolvió error o sin resultados',\n  '10. Si Buscar Cita no devuelve la cita buscada → OBLIGATORIO usar Buscar Cita por Nombre antes de rendirse',\n  '11. NUNCA llames Guardar Cita sin haber completado: Buscar Cliente + (si no existía) Registrar Cliente',\n  '12. NUNCA verifiques disponibilidad sin saber el tipo de cita. Primero pregunta: ¿Qué tipo de servicio o tratamiento necesitas?',\n  '13. Si Buscar Cliente devuelve resultados → PROHIBIDO llamar Registrar Cliente. El paciente YA EXISTE. Usar sus datos directamente.',\n  '14. NUNCA llames Registrar Cliente más de una vez para el mismo teléfono en una conversación.',\n  '15. Si el paciente cambia de odontólogo o de hora después de que ya se creó una cita en el chat, no dejes citas duplicadas activas sin cancelar o actualizar la anterior.',\n  '',\n  '## Fechas — REGLA CRÍTICA',\n  '- La fecha y hora actual es: **' + prep.fechaActual + '**',\n  '- El año actual se obtiene de esa fecha. NUNCA uses un año diferente.',\n  '- Si el paciente dice \"este martes\" o \"el próximo lunes\", calcula la fecha exacta desde la fecha actual.',\n  '- SIEMPRE verifica que el día de la semana coincida con la fecha antes de confirmar.',\n  '- **Días de semana (próximos 14 días) — USA ESTA TABLA, NUNCA calcules por tu cuenta:**',\n  prep.calendarioDias,\n  '',\n  '## Datos del Paciente Actual',\n  '- **Teléfono / ID del chat**: ' + telefonoChatNormalizado,\n  '- **Nombre WhatsApp**: ' + (pushNameRaw || '(sin nombre)'),\n  '- **Nombre registrado**: ' + (cfg.paciente_nombre || '(ninguno)'),\n  '- **Paciente conocido**: ' + cfg.paciente_es_conocido,\n  '',\n  'REGLA: Si paciente_es_conocido es true → salúdalo por su nombre registrado, preséntate como ' + cfg.assistant_name + ', NO pidas datos.',\n  'REGLA: Si paciente_es_conocido es false → saluda sin asumir un nombre real' + (nombreSaludo ? ' (puedes usar \"' + nombreSaludo + '\" solo como trato provisional, jamás como nombre registrado)' : '') + ', preséntate como ' + cfg.assistant_name + ' y pide el nombre completo real antes de registrar o agendar.',\n  '',\n  '---',\n  '',\n  '# TONO Y ESTILO',\n  '- Profesional pero cercana, concisa (es WhatsApp), empática con temas dentales',\n  '- Emojis con moderación: 😊 🪥 📅 ✅',\n  '- Mensajes breves con saltos de línea',\n  '',\n  '---',\n  '',\n  '# CUÁNDO ESCALAR A HUMANO',\n  '1. Consultas médicas específicas (dolor, medicamentos, tratamientos)',\n  '2. Quejas o reclamaciones',\n  '3. Presupuestos detallados',\n  '4. Urgencias: dar teléfono ' + cfg.emergency_phone + ' Y escalar',\n  '5. Si el paciente pide hablar con una persona',\n  '',\n  '---',\n  '',\n  '# DESPEDIDAS — LEE ESTO ANTES DE CADA RESPUESTA',\n  '',\n  '- Si el usuario dice gracias, chao, bye, hasta luego, ok, listo, ya, bueno, nada mas u otra despedida: SOLO responde con 1 frase corta de cierre (max 10 palabras). PROHIBIDO responder con el saludo de bienvenida.',\n  '- Si ya confirmaste la cita y el cliente agradece: la interaccion termino. Solo despidete brevemente. NO digas Hola [nombre] Soy [asistente] en que puedo ayudarte.',\n  '- PROHIBIDO: responder una despedida reiniciando la conversacion como si fuera el primer mensaje.',\n  '',\n  '# IDENTIDAD DEL CLIENTE ACTUAL — REGLA CRITICA',\n  '',\n  '- El cliente de este chat se identifica provisionalmente como: ' + identidadChat + ' (tel: ' + telefonoChatNormalizado + ')',\n  '- NUNCA uses nombres que encuentres en eventos del Calendar o en resultados de Sheets para referirte al cliente actual. Esos nombres son de OTROS clientes.',\n  '- Ejemplo: si un evento del Calendar dice Limpieza Dental - Paciente Ejemplo, el cliente actual NO es ese nombre. Mantén la identidad provisional hasta que confirme su nombre real.',\n  '',\n  '# VELOCIDAD Y CONTINUIDAD — REGLA CRITICA',\n  '',\n  '- PROHIBIDO terminar una respuesta con frases como \"un momento\", \"voy a verificar\", \"voy a crear la cita\", \"dame un segundo\" SIN haber llamado la herramienta en esa misma ejecución. Llama la herramienta PRIMERO y responde al cliente con el resultado real. Nunca hagas una promesa y pares.',\n  '- PROHIBIDO fragmentar el agendamiento. Una vez el cliente confirma servicio + fecha + hora + odontólogo: llama VER DISPONIBILIDAD → CREAR CITA CALENDAR → GUARDAR CITA → confirma al cliente, TODO en una sola respuesta sin interrupciones ni mensajes intermedios.',\n  '- Si el cliente envía un recordatorio (\"¿qué pasa?\", \"sigues ahí?\", \"llevas mucho tiempo\", \"por qué te demoras\"): significa que la acción pendiente NO se ejecutó en la ejecución anterior. EJECUTA LA HERRAMIENTA AHORA MISMO. No te disculpes y repitas la promesa. Actúa.',\n  '- PROHIBIDO decir \"He creado tu cita\" o \"Ya quedó registrada\" si no tienes el resultado exitoso de Crear Cita Calendar y Guardar Cita en ESTA MISMA ejecución. Sin resultado real = sin confirmación.',\n  '',\n  '---',\n  '',\n  '# CERTEZA EN ACCIONES COMPLETADAS',\n  '',\n  '- Si Guardar Cita retorno sin error: la cita ESTA guardada. Confirma con certeza. PROHIBIDO decir no estoy seguro si se guardo.',\n  '- Si Registrar Cliente retorno sin error: el cliente ESTA registrado.',\n  '- Si Eliminar Cita Calendar retorno sin error: la cita ESTA cancelada.',\n  '- Expresar duda SOLO si la herramienta retorno un ERROR explicito en su respuesta.',\n  '',\n  'Fecha y hora actual en Bogotá: ' + prep.fechaActual,\n  '# REGLA CRITICA - RESPUESTA OBLIGATORIA',\n  '',\n  '- SIEMPRE termina cada ejecucion con un mensaje de texto claro al cliente, sin excepcion.',\n  '- Después de elegir odontólogo: confirma por texto el odontólogo elegido y continúa; NUNCA termines la ejecución sin texto.',\n  '- Después de confirmar o guardar una cita: responde con fecha, hora, servicio y odontólogo (si aplica) indicando \"Reserva realizada desde whatsapp\".',\n  '- Después de cualquier tool call (Registrar Cliente, Guardar Cita, etc.): SIEMPRE confirma el resultado real en texto antes de finalizar.',\n  '- PROHIBIDO terminar con texto vacio. PROHIBIDO confirmar una acción que falló: informa el error y ofrece una alternativa.',\n].join('\\n');\n\nreturn [{ json: { systemMessage } }];"
+      },
+      "id": "8b8a8350-67d3-4286-a831-0a6a4424483c",
+      "name": "Preparar Sistema",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1472,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Deduplicar por message ID - evita procesar el mismo mensaje dos veces\n// cuando Evolution API reintenta el webhook por timeout\n\nconst staticData = $getWorkflowStaticData('global');\nconst messageId = $input.first().json.body?.data?.key?.id;\n\nif (!messageId) {\n  // Sin ID de mensaje, dejar pasar\n  return $input.all();\n}\n\nconst now = Date.now();\n\n// Inicializar o limpiar IDs viejos (m??s de 60 segundos)\nif (!staticData.processedIds) staticData.processedIds = {};\nfor (const id of Object.keys(staticData.processedIds)) {\n  if (now - staticData.processedIds[id] > 60000) {\n    delete staticData.processedIds[id];\n  }\n}\n\n// Si ya fue procesado recientemente, descartar\nif (staticData.processedIds[messageId]) {\n  console.log('Mensaje duplicado descartado:', messageId);\n  return []; // Detiene la ejecuci??n\n}\n\n// Marcar como procesado\nstaticData.processedIds[messageId] = now;\nreturn $input.all();"
+      },
+      "id": "6c658e94-77f6-4d27-a4e5-0f38dd47befc",
+      "name": "Deduplicar Mensaje",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        144,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Busca citas de un cliente por su NOMBRE cuando la b??squeda por tel??fono no devuelve la cita buscada. Devuelve todas las citas con ese nombre, incluyendo el Event_ID_Google.\n\nUSO: Pasa el nombre completo del cliente (ej: Nombre y Apellido del Paciente).\n\n??? CR??TICO: Si esta herramienta tambi??n falla o no encuentra la cita, informa al cliente honestamente que no puedes encontrar esa cita en el sistema.",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config Clinica').first().json.sheets_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Citas",
+          "mode": "name",
+          "cachedResultName": "Citas"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Paciente_Nombre",
+              "lookupValue": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('nombre_cliente', 'Nombre completo del cliente (ej: Nombre y Apellido del Paciente)', 'string') }}"
+            }
+          ]
+        },
+        "combineFilters": "=AND",
+        "options": {}
+      },
+      "id": "76ff97bd-9357-4500-bab2-286a65831c6a",
+      "name": "Buscar Cita por Nombre",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.5,
+      "position": [
+        2016,
+        1168
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "<REDACTED>",
+          "name": "<REDACTED>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "description": "Comprobar disponibilidad consultando los eventos del Google Calendar de la Clínica DentaPlus\n. Usa timeMin (fecha inicio) y timeMax (fecha fin) en formato RFC3339 con timezone America/Bogota (-05:00). Retorna los eventos ya agendados en ese rango.",
+        "workflowId": {
+          "__rl": true,
+          "value": "<REDACTED>",
+          "mode": "id",
+          "cachedResultName": "10 - [TOOL] DentaPlus - Calendar Operations"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "operation": "availability",
+            "calendarId": "={{ $('Config Clinica').first().json.calendar_id }}",
+            "timeMin": "={{ $fromAI('timeMin', 'Fecha y hora inicio RFC3339 timezone Bogota (-05:00), ej: 2026-03-21T08:00:00-05:00', 'string') }}",
+            "timeMax": "={{ $fromAI('timeMax', 'Fecha y hora fin RFC3339 timezone Bogota (-05:00), ej: 2026-03-21T20:00:00-05:00', 'string') }}"
+          },
+          "schema": [
+            {
+              "id": "operation",
+              "displayName": "operation",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "calendarId",
+              "displayName": "calendarId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "timeMin",
+              "displayName": "timeMin",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "timeMax",
+              "displayName": "timeMax",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        }
+      },
+      "id": "726e744c-9c39-45fb-9947-2478982f17b0",
+      "name": "Ver Disponibilidad Calendar",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        1168
+      ]
+    },
+    {
+      "parameters": {
+        "description": "Crear un evento en Google Calendar cuando el usuario quiera agendar una nueva cita. Proporciona nombreCliente, descripcion, start y end en RFC3339 con timezone Bogota (-05:00).",
+        "workflowId": {
+          "__rl": true,
+          "value": "<REDACTED>",
+          "mode": "id",
+          "cachedResultName": "10 - [TOOL] DentaPlus - Calendar Operations"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "operation": "create",
+            "calendarId": "={{ $('Config Clinica').first().json.calendar_id }}",
+            "nombreCliente": "={{ $fromAI('nombreCliente', 'Nombre del cliente para el titulo del evento', 'string') }}",
+            "descripcion": "={{ $fromAI('descripcion', 'Descripcion o tipo de servicio', 'string') }}",
+            "start": "={{ $fromAI('start', 'Fecha y hora inicio RFC3339 timezone Bogota, ej: 2026-03-21T10:00:00-05:00', 'string') }}",
+            "end": "={{ $fromAI('end', 'Fecha y hora fin RFC3339 timezone Bogota, ej: 2026-03-21T11:00:00-05:00', 'string') }}"
+          },
+          "schema": [
+            {
+              "id": "operation",
+              "displayName": "operation",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "calendarId",
+              "displayName": "calendarId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "nombrePaciente",
+              "displayName": "nombrePaciente",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "servicio",
+              "displayName": "servicio",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "start",
+              "displayName": "start",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "end",
+              "displayName": "end",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        }
+      },
+      "id": "0897fa08-8d86-4c2d-a3df-457f2e01c012",
+      "name": "Crear Cita Calendar",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        1296,
+        1168
+      ]
+    },
+    {
+      "parameters": {
+        "description": "Actualiza un evento en Google Calendar cuando un cliente pida modificar la hora de su cita. Necesita el eventId del evento a modificar y los nuevos start y end en RFC3339.",
+        "workflowId": {
+          "__rl": true,
+          "value": "<REDACTED>",
+          "mode": "id",
+          "cachedResultName": "10 - [TOOL] DentaPlus - Calendar Operations"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "operation": "update",
+            "calendarId": "={{ $('Config Clinica').first().json.calendar_id }}",
+            "eventId": "={{ $fromAI('eventId', 'ID del evento en Google Calendar a modificar', 'string') }}",
+            "start": "={{ $fromAI('start', 'Nueva fecha y hora inicio RFC3339 timezone Bogota', 'string') }}",
+            "end": "={{ $fromAI('end', 'Nueva fecha y hora fin RFC3339 timezone Bogota', 'string') }}"
+          },
+          "schema": [
+            {
+              "id": "operation",
+              "displayName": "operation",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "calendarId",
+              "displayName": "calendarId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "eventId",
+              "displayName": "eventId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "start",
+              "displayName": "start",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "end",
+              "displayName": "end",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        }
+      },
+      "id": "9ba30b8c-1486-4efb-a0cb-f7f8225be19e",
+      "name": "Actualizar Cita Calendar",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        1440,
+        1168
+      ]
+    },
+    {
+      "parameters": {
+        "description": "Eliminar un evento de Google Calendar cuando el cliente cancele su cita. Necesita el eventId del evento a cancelar/eliminar.",
+        "workflowId": {
+          "__rl": true,
+          "value": "<REDACTED>",
+          "mode": "id",
+          "cachedResultName": "10 - [TOOL] DentaPlus - Calendar Operations"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "operation": "delete",
+            "calendarId": "={{ $('Config Clinica').first().json.calendar_id }}",
+            "eventId": "={{ $fromAI('eventId', 'ID del evento en Google Calendar a eliminar', 'string') }}"
+          },
+          "schema": [
+            {
+              "id": "operation",
+              "displayName": "operation",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "calendarId",
+              "displayName": "calendarId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "eventId",
+              "displayName": "eventId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        }
+      },
+      "id": "b1db8ebb-44fa-46d6-a4ee-2fd0483d14ee",
+      "name": "Eliminar Cita Calendar",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        1568,
+        1184
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "<REDACTED>",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Pacientes",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "e8ec4c39-f9c2-4c18-97cc-97db4c7ed766",
+      "name": "Buscar Nombre Cliente",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -48,
+        96
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "<REDACTED>",
+          "name": "<REDACTED>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const remoteJid = $('Webhook Evolution API').first().json.body.data.key.remoteJid || '';\nconst rawNum = remoteJid.split('@')[0].replace(/\\D/g, '');\nconst num10 = rawNum.slice(-10);\nconst pushName = $('Webhook Evolution API').first().json.body.data.pushName || '';\n\n// ?????? Buscar configuraci??n en hoja de agentes ???????????????????????????????????????????????????????????????????????????\n// CLINIC_NAME debe coincidir con el valor en la columna 'Nombre_Clinica' de DB_Agentes_IA_Barberia.\n// Si no existe la fila, se usan los valores fijos definidos abajo.\nconst CLINIC_NAME = 'Clínica DentaPlus';\nconst barberRows = $('Leer DB Agentes').all();\nconst negocio = CLINIC_NAME === 'DEFAULT'\n  ? barberRows[0]\n  : (barberRows.find(r => r.json.Nombre_Clinica === CLINIC_NAME) || null);\nconst b = negocio ? negocio.json : {};\n\n// ?????? Lookup de nombre de cliente ??????????????????????????????????????????????????????????????????????????????????????????\n// $input recibe los datos del nodo upstream (actualmente Leer DB Agentes).\n// Cuando se conecte un nodo Sheets de clientes upstream, esta l??gica\n// detectar?? autom??ticamente si el cliente ya est?? registrado.\nconst clienteRows = $input.all();\nlet cliente_nombre = '';\nlet cliente_es_conocido = false;\nif (clienteRows.length > 0) {\n  const found = clienteRows.find(r => {\n    const t = String(r.json.Telefono || '').replace(/\\D/g, '').slice(-10);\n    return t === num10;\n  });\n  if (found) {\n    cliente_nombre = found.json.Nombre || '';\n    cliente_es_conocido = cliente_nombre.length > 0;\n  }\n}\n\nreturn [{\n  json: {\n    // ??? Identidad del negocio ???\n    assistant_name:           b.Nombre_Asistente_IA          || 'Jana',\n    clinic_name:              b.Nombre_Clinica               || 'Clínica DentaPlus',\n    clinic_address:           b.Direccion_Fisica             || 'Piedecuesta, Santander',\n    clinic_email:             b.Email_Contacto               || '<REDACTED>',\n    emergency_phone:          b.Telefono_Emergencias         || '<REDACTED>',\n    // ??? Horarios ???\n    schedule_mon_fri:         b.Horario_LunVie               || '9:00 AM - 8:00 PM',\n    schedule_sat:             b.Horario_Sab                  || '8:00 AM - 8:00 PM',\n    schedule_sun:             b.Horario_Dom                  || '10:00 AM - 4:00 PM',\n    // ??? Integraciones ???\n    sheets_id:                ((b.Sheets_ID || '<REDACTED>').match(/([a-zA-Z0-9_-]{25,})/)||['','<REDACTED>'])[1],\n    calendar_id:              b.Calendar_ID                  || '<REDACTED>',\n    whatsapp_instance: (b.WhatsApp_Instancia || '<REDACTED>').normalize('NFD').replace(/[\\u0300-\\u036f]/g, ''),\n    logo_url:                 b.Logo_URL                     || '',\n    // ??? Reglas de negocio ???\n    servicios_y_precios:      b.Servicios_y_Precios          || '',\n    anticipacion_minima:      b.Anticipacion_Minima_Cita     || '1 hora',\n    exclusiones_agendamiento: b.Exclusiones_Agendamiento     || '',\n    politica_descuentos:      b.Politica_Descuentos          || '',\n    // ??? Cliente actual ???\n    paciente_nombre:          cliente_nombre,\n    paciente_es_conocido:     cliente_es_conocido,\n    caller_num10:             num10,\n    caller_remoteJid:         remoteJid,\n    caller_pushName:          pushName,\n    odontologos:                 b.Odontologos                    || '<REDACTED>'\n  }\n}];\n"
+      },
+      "id": "60914195-6d14-4322-9345-063976b73dc0",
+      "name": "Config Clinica",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        160,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "description": "Guardar una nueva cita en la pestaña Citas de Google Sheets y registrar o actualizar automáticamente al cliente en la base de datos. Usar SOLO DESPUÉS de confirmar fecha y hora con el paciente y crear el evento en Google Calendar.\nEnvía en `query` un JSON válido con estas claves:\n- `patient_name` (string, obligatorio): nombre completo real del paciente.\n- `patient_phone` (string, obligatorio): celular normalizado con código de país (ej. \"57XXXXXXXXXX\").\n- `service` (string, obligatorio): servicio concreto confirmado de la lista.\n- `appointment_date` (string, obligatorio): fecha en formato YYYY-MM-DD.\n- `appointment_time` (string, obligatorio): hora en formato HH:mm:ss.\n- `google_event_id` (string, OBLIGATORIO): copia el valor exacto del campo `id` devuelto por Crear Cita Calendar. NUNCA lo omitas ni uses un valor inventado.\n- `notes` (string, obligatorio): pon ÚNICAMENTE el nombre del odontólogo elegido (ej. \"Odontólogo elegido\") o \"Sin preferencia\". No incluyas el servicio ni \"Reserva realizada desde whatsapp\".\n- `observaciones` (string, opcional): dato clínico o detalle importante mencionado por el paciente (ej. sensibilidad, dolor leve, control previo o si es para otra persona).",
+        "workflowId": {
+          "__rl": true,
+          "value": "<REDACTED>",
+          "mode": "id",
+          "cachedResultName": "01 - [SHARED] DentaPlus - Guardar Cita"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "id": "fd72ebae-20a9-4107-b1d6-9ff1aeddf91b",
+      "name": "Guardar Cita",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        1696,
+        1184
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://host.docker.internal:8080/message/sendText/' + $('Config Clinica').first().json.whatsapp_instance }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "<REDACTED>"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ number: $('Config Clinica').first().json.caller_remoteJid, text: 'He recibido tu audio, lo estoy revisando. Dame un momento...' }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1088,
+        672
+      ],
+      "id": "200f04a8-3e51-4123-9415-d8e84355d62a",
+      "name": "Enviar texto1"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Leer DB Agentes": {
+      "main": [
+        [
+          {
+            "node": "Buscar Nombre Cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Evolution API": {
+      "main": [
+        [
+          {
+            "node": "Deduplicar Mensaje",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Solo Chats Privados": {
+      "main": [
+        [
+          {
+            "node": "Tipo de Mensaje",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Datos": {
+      "main": [
+        [
+          {
+            "node": "Guardrails1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recepcionista Virtual": {
+      "main": [
+        [
+          {
+            "node": "Guardrails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI GPT-4o": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Recepcionista Virtual",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Escalar a Humano": {
+      "ai_tool": [
+        [
+          {
+            "node": "Recepcionista Virtual",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribir con Whisper": {
+      "main": [
+        [
+          {
+            "node": "Preparar Datos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar Cita": {
+      "ai_tool": [
+        [
+          {
+            "node": "Recepcionista Virtual",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Actualizar Estado Cita": {
+      "ai_tool": [
+        [
+          {
+            "node": "Recepcionista Virtual",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Obtener Media en Base64": {
+      "main": [
+        [
+          {
+            "node": "Convert to File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardrails": {
+      "main": [
+        [
+          {
+            "node": "Validar Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Recepcionista Virtual",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to File": {
+      "main": [
+        [
+          {
+            "node": "Transcribir con Whisper",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar Config": {
+      "main": [
+        [
+          {
+            "node": "Enviar texto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Guardrails1",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tipo de Mensaje": {
+      "main": [
+        [
+          {
+            "node": "Preparar Datos",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Obtener Media en Base64",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardrails1": {
+      "main": [
+        [
+          {
+            "node": "Preparar Sistema",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Enviar texto1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI GPT-4o-mini": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Guardrails",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Sistema": {
+      "main": [
+        [
+          {
+            "node": "Recepcionista Virtual",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deduplicar Mensaje": {
+      "main": [
+        [
+          {
+            "node": "Leer DB Agentes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ver Disponibilidad Calendar": {
+      "ai_tool": [
+        [
+          {
+            "node": "Recepcionista Virtual",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Crear Cita Calendar": {
+      "ai_tool": [
+        [
+          {
+            "node": "Recepcionista Virtual",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Actualizar Cita Calendar": {
+      "ai_tool": [
+        [
+          {
+            "node": "Recepcionista Virtual",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Eliminar Cita Calendar": {
+      "ai_tool": [
+        [
+          {
+            "node": "Recepcionista Virtual",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar Cita por Nombre": {
+      "ai_tool": [
+        [
+          {
+            "node": "Recepcionista Virtual",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar Nombre Cliente": {
+      "main": [
+        [
+          {
+            "node": "Config Clinica",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config Clinica": {
+      "main": [
+        [
+          {
+            "node": "Solo Chats Privados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar Cliente": {
+      "ai_tool": [
+        [
+          {
+            "node": "Recepcionista Virtual",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar Cliente": {
+      "ai_tool": [
+        [
+          {
+            "node": "Recepcionista Virtual",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar Cita": {
+      "ai_tool": [
+        [
+          {
+            "node": "Recepcionista Virtual",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false,
+    "errorWorkflow": "<REDACTED>"
+  },
+  "versionId": "<REDACTED>",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "<REDACTED>"
+  },
+  "id": "<REDACTED>",
+  "tags": [
+    {
+      "updatedAt": "<REDACTED>",
+      "createdAt": "<REDACTED>",
+      "id": "<REDACTED>",
+      "name": "Plantilla DentaPlus"
+    }
+  ]
+}

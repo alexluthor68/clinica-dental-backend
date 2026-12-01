@@ -1,0 +1,25 @@
+{
+  "name": "clinica-dental-backend",
+  "version": "1.0.0",
+  "description": "Backend modular y API de integraciones para la automatización de la Clínica DentaPlus",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [
+    "clinica-dental",
+    "express",
+    "n8n",
+    "automation",
+    "whatsapp"
+  ],
+  "author": "Alexander Ortiz Alonso",
+  "license": "ISC",
+  "dependencies": {
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0"
+  }
+}

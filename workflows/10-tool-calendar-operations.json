@@ -1,0 +1,441 @@
+[
+  {
+    "updatedAt": "2026-11-17T18:21:27.866Z",
+    "createdAt": "2026-11-16T22:50:58.862Z",
+    "id": "<REDACTED>",
+    "name": "10 - [TOOL] DentaPlus - Calendar Operations",
+    "description": null,
+    "active": false,
+    "isArchived": false,
+    "nodes": [
+      {
+        "parameters": {
+          "workflowInputs": {
+            "values": [
+              {
+                "name": "operation"
+              },
+              {
+                "name": "calendarId"
+              },
+              {
+                "name": "timeMin"
+              },
+              {
+                "name": "timeMax"
+              },
+              {
+                "name": "nombreCliente"
+              },
+              {
+                "name": "descripcion"
+              },
+              {
+                "name": "start"
+              },
+              {
+                "name": "end"
+              },
+              {
+                "name": "eventId"
+              }
+            ]
+          }
+        },
+        "id": "60fa9e1a-949b-4944-8bf8-b58533631bd8",
+        "name": "Execute Workflow Trigger",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.1,
+        "position": [
+          -288,
+          32
+        ]
+      },
+      {
+        "parameters": {
+          "rules": {
+            "values": [
+              {
+                "conditions": {
+                  "options": {
+                    "caseSensitive": false,
+                    "leftValue": "",
+                    "typeValidation": "loose"
+                  },
+                  "conditions": [
+                    {
+                      "leftValue": "={{ $json.operation }}",
+                      "rightValue": "availability",
+                      "operator": {
+                        "type": "string",
+                        "operation": "equals"
+                      }
+                    }
+                  ],
+                  "combinator": "and"
+                }
+              },
+              {
+                "conditions": {
+                  "options": {
+                    "caseSensitive": false,
+                    "leftValue": "",
+                    "typeValidation": "loose"
+                  },
+                  "conditions": [
+                    {
+                      "leftValue": "={{ $json.operation }}",
+                      "rightValue": "create",
+                      "operator": {
+                        "type": "string",
+                        "operation": "equals"
+                      }
+                    }
+                  ],
+                  "combinator": "and"
+                }
+              },
+              {
+                "conditions": {
+                  "options": {
+                    "caseSensitive": false,
+                    "leftValue": "",
+                    "typeValidation": "loose"
+                  },
+                  "conditions": [
+                    {
+                      "leftValue": "={{ $json.operation }}",
+                      "rightValue": "update",
+                      "operator": {
+                        "type": "string",
+                        "operation": "equals"
+                      }
+                    }
+                  ],
+                  "combinator": "and"
+                }
+              },
+              {
+                "conditions": {
+                  "options": {
+                    "caseSensitive": false,
+                    "leftValue": "",
+                    "typeValidation": "loose"
+                  },
+                  "conditions": [
+                    {
+                      "leftValue": "={{ $json.operation }}",
+                      "rightValue": "delete",
+                      "operator": {
+                        "type": "string",
+                        "operation": "equals"
+                      }
+                    }
+                  ],
+                  "combinator": "and"
+                }
+              }
+            ]
+          },
+          "options": {}
+        },
+        "id": "11bfa224-bed1-4bec-a09b-8fe82625cb01",
+        "name": "Switch Operation",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.2,
+        "position": [
+          -80,
+          0
+        ]
+      },
+      {
+        "parameters": {
+          "url": "={{ \"https://www.googleapis.com/calendar/v3/calendars/\" + encodeURIComponent($json.calendarId || 'primary') + \"/events\" }}",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "googleApi",
+          "sendQuery": true,
+          "queryParameters": {
+            "parameters": [
+              {
+                "name": "timeMin",
+                "value": "={{ $json.timeMin }}"
+              },
+              {
+                "name": "timeMax",
+                "value": "={{ $json.timeMax }}"
+              },
+              {
+                "name": "singleEvents",
+                "value": "true"
+              },
+              {
+                "name": "orderBy",
+                "value": "startTime"
+              },
+              {
+                "name": "timeZone",
+                "value": "America/Bogota"
+              }
+            ]
+          },
+          "options": {
+            "response": {
+              "response": {
+                "neverError": true
+              }
+            }
+          }
+        },
+        "id": "5612c962-cc6b-4a6c-acf4-046ea7ef97af",
+        "name": "GET Events",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          464,
+          -208
+        ],
+        "credentials": {
+          "googleApi": {
+            "id": "<REDACTED>",
+            "name": "<REDACTED>"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "={{ \"https://www.googleapis.com/calendar/v3/calendars/\" + encodeURIComponent($json.calendarId || 'primary') + \"/events\" }}",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "googleApi",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ $json.bodyStr }}",
+          "options": {}
+        },
+        "id": "dad667bd-b039-4a3d-88ad-e411e7c5b0fe",
+        "name": "POST Event",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          624,
+          -48
+        ],
+        "credentials": {
+          "googleApi": {
+            "id": "<REDACTED>",
+            "name": "<REDACTED>"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "method": "PATCH",
+          "url": "={{ \"https://www.googleapis.com/calendar/v3/calendars/\" + encodeURIComponent($json.calendarId || 'primary') + \"/events/\" + encodeURIComponent($json.eventId || '') }}",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "googleApi",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ $json.bodyStr }}",
+          "options": {}
+        },
+        "id": "003cd491-2963-4ce1-9139-642088724b98",
+        "name": "PATCH Event",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          624,
+          128
+        ],
+        "credentials": {
+          "googleApi": {
+            "id": "<REDACTED>",
+            "name": "<REDACTED>"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "method": "DELETE",
+          "url": "={{ \"https://www.googleapis.com/calendar/v3/calendars/\" + encodeURIComponent($json.calendarId || 'primary') + \"/events/\" + encodeURIComponent($json.eventId || '') }}",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "googleApi",
+          "options": {}
+        },
+        "id": "f25d4d8c-8eb8-4078-bfe6-ffc488828a37",
+        "name": "DELETE Event",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          464,
+          288
+        ],
+        "credentials": {
+          "googleApi": {
+            "id": "<REDACTED>",
+            "name": "<REDACTED>"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "jsCode": "const item = $input.first().json;\nconst paciente = item.nombrePaciente || item.patient_name || item.nombreCliente || 'Paciente';\nconst servicio = item.servicio || item.service || 'Consulta Odontológica';\nconst body = {\n  summary: 'CITA ODONTOLÓGICA - ' + paciente + ' (' + servicio + ')',\n  description: 'Paciente: ' + paciente + '\\nTratamiento: ' + servicio,\n  start: { dateTime: item.start, timeZone: 'America/Bogota' },\n  end: { dateTime: item.end, timeZone: 'America/Bogota' }\n};\nreturn [{ json: { ...item, bodyStr: JSON.stringify(body) } }];\n"
+        },
+        "id": "c2c7288e-4851-4481-b32e-7040c3365c63",
+        "name": "Preparar Body POST",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          304,
+          -48
+        ]
+      },
+      {
+        "parameters": {
+          "jsCode": "const item = $input.first().json;\nconst body = {\n  start: { dateTime: item.start, timeZone: 'America/Bogota' },\n  end: { dateTime: item.end, timeZone: 'America/Bogota' }\n};\nreturn [{ json: { ...item, bodyStr: JSON.stringify(body) } }];"
+        },
+        "id": "59eac72a-ca06-4ced-a8b8-efbe60575683",
+        "name": "Preparar Body PATCH",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          304,
+          128
+        ]
+      },
+      {
+        "parameters": {
+          "jsCode": "// Obtener ventana de tiempo solicitada desde el trigger original\nconst triggerData = $('Execute Workflow Trigger').first().json;\nconst timeMin = triggerData.timeMin ? new Date(triggerData.timeMin) : null;\nconst timeMax = triggerData.timeMax ? new Date(triggerData.timeMax) : null;\n\n// Respuesta de Google Calendar API\nconst calendarResponse = $input.first().json;\n\n// Manejar error de Google Calendar API (ej: parametros invalidos o mal formato)\nif (calendarResponse.error) {\n  const errMsg = typeof calendarResponse.error === 'object'\n    ? (calendarResponse.error.message || JSON.stringify(calendarResponse.error))\n    : String(calendarResponse.error);\n  return [{\n    json: {\n      slotAvailable: false,\n      slotSummary: 'ERROR al consultar el calendario: ' + errMsg + '. Asegurate de usar formato RFC3339 con timezone Bogota, ejemplo: 2026-05-04T10:00:00-05:00',\n      error: true,\n      overlappingCount: 0,\n      totalEvents: 0,\n      checkedWindow: {\n        timeMin: triggerData.timeMin,\n        timeMax: triggerData.timeMax\n      }\n    }\n  }];\n}\n\nconst events = calendarResponse.items || [];\n\n// Detectar solapamientos con la ventana solicitada\nlet overlappingEvents = [];\nif (timeMin && timeMax) {\n  overlappingEvents = events.filter(event => {\n    if (!event.start) return false;\n    const eStart = new Date(event.start.dateTime || event.start.date + 'T00:00:00');\n    const eEnd   = new Date(event.end.dateTime   || event.end.date   + 'T23:59:59');\n    // Solapamiento: evento comienza antes de timeMax Y termina despues de timeMin\n    return eStart < timeMax && eEnd > timeMin;\n  });\n}\n\nconst slotAvailable = overlappingEvents.length === 0;\nconst slotSummary = slotAvailable\n  ? 'LIBRE'\n  : 'OCUPADO por: ' + overlappingEvents.map(e =>\n      (e.summary || 'Evento') + ' (' + (e.start.dateTime || e.start.date) + ')'\n    ).join(', ');\n\nreturn [{\n  json: {\n    ...calendarResponse,\n    slotAvailable,\n    slotSummary,\n    overlappingCount: overlappingEvents.length,\n    totalEvents: events.length,\n    checkedWindow: {\n      timeMin: triggerData.timeMin,\n      timeMax: triggerData.timeMax\n    }\n  }\n}];"
+        },
+        "id": "bbd1d7b9-55c8-4e0f-abad-a634acabf28b",
+        "name": "Procesar Disponibilidad",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          688,
+          -208
+        ]
+      }
+    ],
+    "connections": {
+      "Execute Workflow Trigger": {
+        "main": [
+          [
+            {
+              "node": "Switch Operation",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Switch Operation": {
+        "main": [
+          [
+            {
+              "node": "GET Events",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Preparar Body POST",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Preparar Body PATCH",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "DELETE Event",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Preparar Body POST": {
+        "main": [
+          [
+            {
+              "node": "POST Event",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Preparar Body PATCH": {
+        "main": [
+          [
+            {
+              "node": "PATCH Event",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "GET Events": {
+        "main": [
+          [
+            {
+              "node": "Procesar Disponibilidad",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "saveDataErrorExecution": "all",
+      "saveDataSuccessExecution": "all",
+      "saveManualExecutions": true,
+      "saveExecutionProgress": true,
+      "callerPolicy": "workflowsFromSameOwner",
+      "availableInMCP": false
+    },
+    "staticData": null,
+    "meta": null,
+    "pinData": {},
+    "versionId": "<REDACTED>",
+    "activeVersionId": "<REDACTED>",
+    "versionCounter": 13,
+    "triggerCount": 0,
+    "tags": [
+      {
+        "updatedAt": "2026-11-17T00:06:20.094Z",
+        "createdAt": "2026-11-17T00:06:20.094Z",
+        "id": "<REDACTED>",
+        "name": "Plantilla DentaPlus"
+      }
+    ],
+    "shared": [
+      {
+        "updatedAt": "2026-11-16T22:50:58.872Z",
+        "createdAt": "2026-11-16T22:50:58.872Z",
+        "role": "workflow:owner",
+        "workflowId": "<REDACTED>",
+        "projectId": "<REDACTED>",
+        "project": {
+          "updatedAt": "2026-08-03T17:22:35.438Z",
+          "createdAt": "2026-08-02T02:50:22.570Z",
+          "id": "<REDACTED>",
+          "name": "<REDACTED>",
+          "type": "personal",
+          "icon": null,
+          "description": null,
+          "creatorId": "<REDACTED>"
+        }
+      }
+    ]
+  }
+]
