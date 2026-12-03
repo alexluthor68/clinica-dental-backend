@@ -1,0 +1,220 @@
+{
+  "name": "99 - [OPS] DentaPlus - Alertas de Error",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "e1d74f57-6fc4-41df-9acb-5df11b80014e",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -368,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "fields": {
+          "values": [
+            {
+              "name": "clinic_name",
+              "stringValue": "Clínica DentaPlus"
+            },
+            {
+              "name": "timezone",
+              "stringValue": "America/Bogota"
+            },
+            {
+              "name": "admin_phone",
+              "stringValue": "<REDACTED>"
+            },
+            {
+              "name": "country_code",
+              "stringValue": "57"
+            },
+            {
+              "name": "whatsapp_instance",
+              "stringValue": "<REDACTED>"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "86bf5796-1ee3-4973-94b3-2e8d7c7e06b3",
+      "name": "Config Alertas",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.2,
+      "position": [
+        -144,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const data  = $input.item.json;\nconst cfg   = $('Config Alertas').first().json;\n\nconst wfName   = data.workflow?.name                || 'Desconocido';\nconst lastNode = data.execution?.lastNodeExecuted\n              || data.errorInfo?.primaryError?.nodeName\n              || 'Desconocido';\nconst errorMsg = data.execution?.error?.message\n              || data.error?.message\n              || data.errorInfo?.primaryError?.message\n              || 'Sin mensaje de error';\nconst execId   = data.execution?.id                 || 'N/A';\n\nconst now = new Date().toLocaleString('es-CO', { timeZone: cfg.timezone });\n\nconst mensaje =\n  '🚨 *ERROR - ' + cfg.clinic_name + '*\\n\\n' +\n  '📋 *Workflow:* ' + wfName   + '\\n' +\n  '⚙️ *Nodo:*     ' + lastNode + '\\n' +\n  '❌ *Error:*    ' + errorMsg + '\\n' +\n  '🆔 *Ejecución:* ' + execId  + '\\n' +\n  '🕒 *Hora:*     ' + now;\n\nreturn { json: { ...data, mensaje_alerta: mensaje } };\n"
+      },
+      "id": "89e78696-e900-45a4-9dd7-28ef35692183",
+      "name": "Formatear Alerta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        128,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "cond-no-unavail",
+              "leftValue": "={{ $json.mensaje_alerta }}",
+              "rightValue": "unavailable",
+              "operator": {
+                "type": "string",
+                "operation": "notContains",
+                "rightType": "string"
+              }
+            },
+            {
+              "id": "cond-no-503",
+              "leftValue": "={{ $json.mensaje_alerta }}",
+              "rightValue": "503",
+              "operator": {
+                "type": "string",
+                "operation": "notContains",
+                "rightType": "string"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "2a3dfcd8-716b-451d-9edd-bd260745725e",
+      "name": "Filtrar Errores Transitorios",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        320,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://host.docker.internal:8080/message/sendText/' + $('Config Alertas').first().json.whatsapp_instance }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "<REDACTED>"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "=json",
+        "specifyBody": "=keypair",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "number",
+              "value": "={{ $('Config Alertas').first().json.country_code + $('Config Alertas').first().json.admin_phone + '@s.whatsapp.net' }}"
+            },
+            {
+              "name": "text",
+              "value": "={{ $json.mensaje_alerta }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        528,
+        208
+      ],
+      "id": "a1543dd7-2111-4b89-ba38-a9683ba52ca3",
+      "name": "HTTP Request"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Config Alertas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config Alertas": {
+      "main": [
+        [
+          {
+            "node": "Formatear Alerta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatear Alerta": {
+      "main": [
+        [
+          {
+            "node": "Filtrar Errores Transitorios",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtrar Errores Transitorios": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Bogota",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "<REDACTED>",
+  "meta": {
+    "instanceId": "<REDACTED>"
+  },
+  "id": "<REDACTED>",
+  "tags": [
+    {
+      "updatedAt": "2026-11-17T00:06:20.094Z",
+      "createdAt": "2026-11-17T00:06:20.094Z",
+      "id": "<REDACTED>",
+      "name": "Plantilla DentaPlus"
+    }
+  ]
+}
