@@ -1,0 +1,1017 @@
+{
+  "name": "20 - [CRON] DentaPlus - Recordatorios Automaticos",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours"
+            }
+          ]
+        }
+      },
+      "id": "86ac61a0-e5e0-4218-9784-975244cf820d",
+      "name": "Ejecutar Cada Hora",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -1728,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{\n  json: {\n    clinic_name:            'Clínica DentaPlus',\n    clinic_address:         '',\n    timezone:               'America/Bogota',\n    sheets_id:              'TU_SHEETS_ID_DENTAPLUS',\n    sheets_tab_name:        'Citas',\n    whatsapp_instance:      'dentaplus-principal',\n    country_code:           '57',\n    reminder_24h_min:       23,\n    reminder_24h_max:       25,\n    reminder_12h_min:       11,\n    reminder_12h_max:       13,\n    reminder_1h_min:        0.5,\n    reminder_1h_max:        1.5,\n    reminder_12h_send_hour: 8\n  }\n}];"
+      },
+      "id": "f214cbbd-22a7-49b4-a520-1ef1b540deaa",
+      "name": "Config Clinica",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1520,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config Clinica').first().json.sheets_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Config Clinica').first().json.sheets_tab_name }}",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "e7a4cdb0-07d4-4627-be21-847b1c5e43ed",
+      "name": "Leer Citas",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -1264,
+        352
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googleApi": {
+          "id": "TU_GOOGLE_SERVICE_ACCOUNT_ID",
+          "name": "Google Service Account account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst result = [];\nconst cfg = $('Config Clinica').first().json;\nconst tz           = cfg.timezone;\nconst r24hMin      = Number(cfg.reminder_24h_min ?? 23);\nconst r24hMax      = Number(cfg.reminder_24h_max ?? 25);\nconst r12hMin      = Number(cfg.reminder_12h_min);\nconst r12hMax      = Number(cfg.reminder_12h_max);\nconst r1hMin       = Number(cfg.reminder_1h_min);\nconst r1hMax       = Number(cfg.reminder_1h_max);\n\nfunction toBoolean(val) {\n  if (val === true  || val === 1) return true;\n  if (val === false || val === 0) return false;\n  const s = String(val ?? '').trim().toLowerCase();\n  return ['true', 'sí', 'si', '1'].includes(s);\n}\n\nfunction parseFechaCita(fecha, hora, tz) {\n  const dt1 = DateTime.fromFormat(fecha + ' ' + hora, 'd/M/yyyy H:mm',   { zone: tz });\n  if (dt1.isValid) return dt1;\n  const dt2 = DateTime.fromFormat(fecha + ' ' + hora, 'yyyy-MM-dd H:mm', { zone: tz });\n  if (dt2.isValid) return dt2;\n  const dt3 = DateTime.fromFormat(fecha + ' ' + hora, 'M/d/yyyy H:mm',   { zone: tz });\n  if (dt3.isValid) return dt3;\n  const dt4 = DateTime.fromFormat(fecha + ' ' + hora, 'dd/MM/yyyy HH:mm',{ zone: tz });\n  if (dt4.isValid) return dt4;\n  return null;\n}\n\nfor (const item of items) {\n  const cita = item.json;\n  const fecha = (cita.Fecha_Cita != null && cita.Fecha_Cita !== '') ? String(cita.Fecha_Cita).trim() : '';\n  const hora  = (cita.Hora_Cita  != null && cita.Hora_Cita  !== '') ? String(cita.Hora_Cita).trim()  : '';\n  if (!fecha || !hora) continue;\n  const citaDt = parseFechaCita(fecha, hora, tz);\n  if (!citaDt) continue;\n  const ahora          = DateTime.now().setZone(tz);\n  const horasRestantes = (citaDt.toMillis() - ahora.toMillis()) / 3600000;\n  const telRaw = String(cita.Paciente_Telefono || '').replace(/\\D/g, '');\n  if (telRaw.length < 7) continue;\n  result.push({\n    json: {\n      ...cita,\n      Recordatorio_24h: toBoolean(cita.Recordatorio_24h),\n      Recordatorio_12h: toBoolean(cita.Recordatorio_12h),\n      Recordatorio_1h:  toBoolean(cita.Recordatorio_1h),\n      horas_restantes:  horasRestantes,\n      en_ventana_24h: horasRestantes >= r24hMin && horasRestantes <= r24hMax,\n      en_ventana_12h: horasRestantes >= r12hMin && horasRestantes <= r12hMax,\n      en_ventana_1h:  horasRestantes >= r1hMin  && horasRestantes <= r1hMax,\n    }\n  });\n}\nreturn result;"
+      },
+      "id": "b69fc2d4-f017-47f1-a7af-2d8fd831e57b",
+      "name": "Calcular Horas Restantes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1008,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond_estado",
+              "leftValue": "={{ $json.Estado }}",
+              "rightValue": "Cancelada",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            },
+            {
+              "id": "cond_no_1h",
+              "leftValue": "={{ $json.Recordatorio_1h }}",
+              "rightValue": "TRUE",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "cond_ventana_1h",
+              "leftValue": "={{ $json.en_ventana_1h }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "cond_no_completada_1h",
+              "leftValue": "={{ $json.Estado }}",
+              "rightValue": "Completada",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "57c8e870-9a3c-45ef-ba8d-c741224f79b0",
+      "name": "Filtrar Pendientes 1-2h",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        -752,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond_estado_12h",
+              "leftValue": "={{ $json.Estado }}",
+              "rightValue": "Cancelada",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            },
+            {
+              "id": "cond_no_12h",
+              "leftValue": "={{ $json.Recordatorio_12h }}",
+              "rightValue": "TRUE",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "cond_ventana_12h",
+              "leftValue": "={{ $json.en_ventana_12h }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "cond_no_completada_12h",
+              "leftValue": "={{ $json.Estado }}",
+              "rightValue": "Completada",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "d2203c37-a094-445a-8ac2-aaaac3adc19d",
+      "name": "Filtrar Pendientes 12h",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        -752,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const cita = $input.item.json;\nconst cfg  = $('Config Clinica').first().json;\n\nlet tipo = '1h';\nif (cita.en_ventana_24h) {\n  tipo = '24h';\n} else if (cita.en_ventana_12h) {\n  tipo = '12h';\n}\n\nconst countryCode = String(cfg.country_code || '57');\nlet cleanPhone    = String(cita.Paciente_Telefono || '').replace(/\\D/g, '');\nif (cleanPhone.startsWith(countryCode) && cleanPhone.length > 10) {\n  cleanPhone = cleanPhone.slice(countryCode.length);\n}\nconst phoneValido   = cleanPhone.length >= 7 && cleanPhone.length <= 12;\nconst telefonoFinal = phoneValido ? countryCode + cleanPhone + '@s.whatsapp.net' : null;\nif (!telefonoFinal) return null;\n\nconst nombrePaciente = String(cita.Paciente_Nombre || 'Paciente').trim();\nconst tipoCita       = String(cita.Tipo_Cita || '').trim() || 'consulta odontológica';\nlet mensaje = '';\n\nif (tipo === '24h') {\n  mensaje =\n    'Hola ' + nombrePaciente + ' 👋\\n\\n' +\n    'Te recordamos que en *24 horas* tienes una cita en *' + cfg.clinic_name + '*:\\n\\n' +\n    '📅 *Fecha:* '     + cita.Fecha_Cita + '\\n' +\n    '🕒 *Hora:* '      + cita.Hora_Cita  + '\\n' +\n    '🦷 *Tipo cita:* ' + tipoCita        + '\\n\\n' +\n    (cfg.clinic_address ? '📍 *Dirección:* ' + cfg.clinic_address + '\\n\\n' : '') +\n    'Si necesitas reprogramar o cancelar, por favor avísanos con anticipación.\\n\\n' +\n    '¡Te esperamos! 😁';\n} else if (tipo === '12h') {\n  mensaje =\n    'Hola ' + nombrePaciente + ' 👋\\n\\n' +\n    'Te recordamos que en *12 horas* tienes una cita en *' + cfg.clinic_name + '*:\\n\\n' +\n    '📅 *Fecha:* '     + cita.Fecha_Cita + '\\n' +\n    '🕒 *Hora:* '      + cita.Hora_Cita  + '\\n' +\n    '🦷 *Tipo cita:* ' + tipoCita        + '\\n\\n' +\n    (cfg.clinic_address ? '📍 *Dirección:* ' + cfg.clinic_address + '\\n\\n' : '') +\n    'Si no puedes asistir, avísanos con tiempo para reprogramar o liberar el espacio.\\n\\n' +\n    '¡Te esperamos! 😁';\n} else {\n  mensaje =\n    nombrePaciente + ', ¡tu cita es en 1 hora! 🦷\\n\\n' +\n    '🕒 *Hora:* '      + cita.Hora_Cita  + '\\n' +\n    '🦷 *Tipo cita:* ' + tipoCita        + '\\n\\n' +\n    (cfg.clinic_address ? '📍 *Dirección:* ' + cfg.clinic_address + '\\n\\n' : '') +\n    'Te esperamos en *' + cfg.clinic_name + '* 😁';\n}\n\nreturn {\n  json: {\n    ...cita,\n    tipo_recordatorio: tipo,\n    mensaje:          mensaje,\n    telefono_limpio:  telefonoFinal\n  }\n};"
+      },
+      "id": "7142f4ec-bfad-4306-9f4f-db9b870e76c9",
+      "name": "Generar Mensaje",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -512,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "cond_tipo_1h",
+              "leftValue": "={{ $('Generar Mensaje').item.json.tipo_recordatorio }}",
+              "rightValue": "1h",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "7e9d76e9-7f6d-418e-8445-a04e6eec8057",
+      "name": "Decidir Recordatorio",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -48,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config Clinica').first().json.sheets_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Config Clinica').first().json.sheets_tab_name }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ID": "={{ $('Generar Mensaje').item.json.ID }}",
+            "Recordatorio_1h": true,
+            "row_number": "={{ $json.row_number }}"
+          },
+          "matchingColumns": [
+            "ID"
+          ],
+          "schema": [
+            {
+              "id": "ID",
+              "displayName": "ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Recordatorio_1h",
+              "displayName": "Recordatorio_1h",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED"
+        }
+      },
+      "id": "3272a07c-f623-4230-a6e2-5eeb0c370a5e",
+      "name": "Marcar Recordatorio Enviado",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        176,
+        352
+      ],
+      "executeOnce": false,
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googleApi": {
+          "id": "TU_GOOGLE_SERVICE_ACCOUNT_ID",
+          "name": "Google Service Account account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config Clinica').first().json.sheets_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Config Clinica').first().json.sheets_tab_name }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ID": "={{ $('Generar Mensaje').item.json.ID }}",
+            "Recordatorio_12h": true,
+            "row_number": "={{ $json.row_number }}"
+          },
+          "matchingColumns": [
+            "ID"
+          ],
+          "schema": [
+            {
+              "id": "ID",
+              "displayName": "ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Event_ID_Google",
+              "displayName": "Event_ID_Google",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Paciente_Nombre",
+              "displayName": "Paciente_Nombre",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Paciente_Telefono",
+              "displayName": "Paciente_Telefono",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Fecha_Cita",
+              "displayName": "Fecha_Cita",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Hora_Cita",
+              "displayName": "Hora_Cita",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Tipo_Cita",
+              "displayName": "Tipo_Cita",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Estado",
+              "displayName": "Estado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Notas",
+              "displayName": "Notas",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Recordatorio_24h",
+              "displayName": "Recordatorio_24h",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Recordatorio_12h",
+              "displayName": "Recordatorio_12h",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Recordatorio_1h",
+              "displayName": "Recordatorio_1h",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Fecha_creacion",
+              "displayName": "Fecha_creacion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED"
+        }
+      },
+      "id": "0bb0368f-be4a-425a-a549-f78cef458e50",
+      "name": "Marcar Recordatorio 12h",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        352,
+        656
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googleApi": {
+          "id": "TU_GOOGLE_SERVICE_ACCOUNT_ID",
+          "name": "Google Service Account account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://host.docker.internal:8080/message/sendText/' + $('Config Clinica').first().json.whatsapp_instance }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "<REDACTED>"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "number",
+              "value": "={{ $json.telefono_limpio }}"
+            },
+            {
+              "name": "text",
+              "value": "={{ $json.mensaje }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -288,
+        352
+      ],
+      "id": "59b1eb99-5432-4d73-b15c-ca355063809b",
+      "name": "Enviar texto"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond_estado_12h",
+              "leftValue": "={{ $json.Estado }}",
+              "rightValue": "Cancelada",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            },
+            {
+              "id": "cond_no_12h",
+              "leftValue": "={{ $json.Recordatorio_24h }}",
+              "rightValue": "TRUE",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "cond_ventana_12h",
+              "leftValue": "={{ $json.en_ventana_24h }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "cond_no_completada_12h",
+              "leftValue": "={{ $json.Estado }}",
+              "rightValue": "Completada",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "5e13bf84-718f-49e5-a920-6b191725a297",
+      "name": "Filtrar Pendientes 24h",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        -752,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "4a510eb6-d14a-4da1-858e-99f2fb069c5e",
+              "leftValue": "={{ $('Generar Mensaje').item.json.tipo_recordatorio }}",
+              "rightValue": "24h",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        80,
+        544
+      ],
+      "id": "f2e4b711-85e2-4082-99d1-e11b7193505b",
+      "name": "Decidir 24h"
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config Clinica').first().json.sheets_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Config Clinica').first().json.sheets_tab_name }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "row_number": 0,
+            "ID": "={{ $('Generar Mensaje').item.json.ID }}",
+            "Recordatorio_24h": "true"
+          },
+          "matchingColumns": [
+            "ID"
+          ],
+          "schema": [
+            {
+              "id": "ID",
+              "displayName": "ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Event_ID_Google",
+              "displayName": "Event_ID_Google",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Paciente_Nombre",
+              "displayName": "Paciente_Nombre",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Paciente_Telefono",
+              "displayName": "Paciente_Telefono",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Fecha_Cita",
+              "displayName": "Fecha_Cita",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Hora_Cita",
+              "displayName": "Hora_Cita",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Tipo_Cita",
+              "displayName": "Tipo_Cita",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Estado",
+              "displayName": "Estado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Notas",
+              "displayName": "Notas",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Recordatorio_24h",
+              "displayName": "Recordatorio_24h",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Recordatorio_12h",
+              "displayName": "Recordatorio_12h",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Recordatorio_1h",
+              "displayName": "Recordatorio_1h",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Fecha_creacion",
+              "displayName": "Fecha_creacion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED"
+        }
+      },
+      "id": "1c4c3753-8f16-4cf7-8990-94397db26cb5",
+      "name": "Marcar Recordatorio 24h",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        352,
+        464
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googleApi": {
+          "id": "TU_GOOGLE_SERVICE_ACCOUNT_ID",
+          "name": "Google Service Account account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Ejecutar Cada Hora": {
+      "main": [
+        [
+          {
+            "node": "Config Clinica",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config Clinica": {
+      "main": [
+        [
+          {
+            "node": "Leer Citas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer Citas": {
+      "main": [
+        [
+          {
+            "node": "Calcular Horas Restantes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calcular Horas Restantes": {
+      "main": [
+        [
+          {
+            "node": "Filtrar Pendientes 1-2h",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Filtrar Pendientes 12h",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Filtrar Pendientes 24h",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtrar Pendientes 1-2h": {
+      "main": [
+        [
+          {
+            "node": "Generar Mensaje",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtrar Pendientes 12h": {
+      "main": [
+        [
+          {
+            "node": "Generar Mensaje",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generar Mensaje": {
+      "main": [
+        [
+          {
+            "node": "Enviar texto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decidir Recordatorio": {
+      "main": [
+        [
+          {
+            "node": "Marcar Recordatorio Enviado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Decidir 24h",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar texto": {
+      "main": [
+        [
+          {
+            "node": "Decidir Recordatorio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtrar Pendientes 24h": {
+      "main": [
+        [
+          {
+            "node": "Generar Mensaje",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decidir 24h": {
+      "main": [
+        [
+          {
+            "node": "Marcar Recordatorio 24h",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Marcar Recordatorio 12h",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Bogota",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "errorWorkflow": "TU_ERROR_WORKFLOW_ID",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "binaryMode": "separate"
+  },
+  "meta": {
+    "instanceId": "TU_INSTANCE_ID"
+  },
+  "id": "TU_WORKFLOW_ID",
+  "tags": [
+    {
+      "name": "Plantilla DentaPlus"
+    }
+  ]
+}
