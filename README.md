@@ -4,11 +4,10 @@ Repositorio del backend y flujos de automatización para **Clínica DentaPlus**,
 
 ## Documentación y Workflows
 
+- **01 - Guardar Cita (Shared):** [Documentación técnica](docs/01-shared-guardar-cita.md) · [Workflow JSON](workflows/01-shared-guardar-cita.json)
+- **02 - Webhook Reserva Landing (Shared):** [Documentación técnica](docs/02-shared-webhook-reserva-landing.md) · [Workflow JSON](workflows/02-shared-webhook-reserva-landing.json)
 - **11 - Agente Recepcionista (Jana):** [Documentación técnica](docs/11-agent-recepcionista.md) · [Workflow JSON](workflows/11-agent-recepcionista.json)
 - **20 - Recordatorios Automáticos por WhatsApp (CRON):** Workflow programado cada hora para leer citas desde Google Sheets, evaluar ventanas horarias de recordatorio (24h, 12h y 1h), enviar notificaciones por WhatsApp mediante Evolution API y actualizar el estado de envío para evitar duplicados.
-- **01 - Guardar Cita (Shared):** [Documentación técnica](docs/01-shared-guardar-cita.md) · [Workflow JSON](workflows/01-shared-guardar-cita.json)
-- **11 - Agente Recepcionista (Jana):** [Documentación técnica](docs/11-agent-recepcionista.md) · [Workflow JSON](workflows/11-agent-recepcionista.json)
-- **02 - Webhook Reserva Landing (Shared):** [Documentación técnica](docs/02-shared-webhook-reserva-landing.md) · [Workflow JSON](workflows/02-shared-webhook-reserva-landing.json)
 
 ---
 
@@ -46,7 +45,7 @@ Workflow programado (`CRON` cada hora) en n8n para leer citas desde Google Sheet
 
 ### Valores que debes completar al importar la plantilla
 
-Antes de publicar o activar el workflow en tu instancia de n8n, revisa y completa estos elementos:
+Antes de activar el workflow en tu instancia de n8n, revisa y completa estos elementos:
 
 - **En `Config Clinica`:**
   - `sheets_id`: reemplaza `'TU_SHEETS_ID_DENTAPLUS'` por el ID real de tu hoja de Google Sheets.
@@ -62,7 +61,7 @@ Antes de publicar o activar el workflow en tu instancia de n8n, revisa y complet
 
 1. Importa el archivo JSON del workflow en n8n.
 2. Configura las credenciales y variables indicadas arriba.
-3. Guarda el workflow y déjalo en estado `Published` (`ACTIVE`).
+3. Guarda el workflow y déjalo en estado `ACTIVE`.
 4. Para probar una ventana manualmente, crea o ajusta una fila en `Citas` con una fecha/hora dentro del rango deseado (por ejemplo, a ~24h, ~12h o ~1h de la hora actual), con el teléfono completo y el campo `Recordatorio_*` vacío o `false`.
 5. Ejecuta el workflow y verifica que llegue el mensaje de WhatsApp y que la columna correspondiente quede en `TRUE`.
 
