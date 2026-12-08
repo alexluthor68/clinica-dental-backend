@@ -35,7 +35,7 @@
             "ID": "={{ 'PAC-' + $now.toFormat('yyyyMMddHHmmss') }}",
             "Nombre": "={{ (() => { let p = {}; try { p = JSON.parse($('Execute Workflow Trigger').first().json.query || '{}'); } catch(e) {} const d = $('Execute Workflow Trigger').first().json || {}; return p.patient_name || p.nombre || d.patient_name || d.nombre || d.body?.patient_name || d.body?.nombre || d.body?.cliente_nombre || ''; })() }}",
             "Email": "={{ $json.patient_email || $json.body?.patient_email || $json.email || $json.body?.email || '' }}",
-            "Fecha_nacimiento": "={{ $json.fecha_nacimiento || $json.body.fecha_nacimiento || '' }}",
+            "Fecha_nacimiento": "={{ $json.fecha_nacimiento || $json.body?.fecha_nacimiento || '' }}",
             "Notas": "={{ (() => { let p = {}; try { p = JSON.parse($('Execute Workflow Trigger').first().json.query || '{}'); } catch(e) {} const d = $('Execute Workflow Trigger').first().json || {}; const canal = String(p.canal || d.canal || '').toLowerCase().trim(); return canal === 'web' ? 'Reserva realizada desde la web' : 'Reserva realizada desde whatsapp'; })() }}",
             "Fecha_registro": "={{ $now.toFormat('yyyy-MM-dd HH:mm:ss') }}"
           },

@@ -6,6 +6,8 @@ Repositorio del backend y flujos de automatización para **Clínica DentaPlus**,
 
 - **11 - Agente Recepcionista (Jana):** [Documentación técnica](docs/11-agent-recepcionista.md) · [Workflow JSON](workflows/11-agent-recepcionista.json)
 - **20 - Recordatorios Automáticos por WhatsApp (CRON):** Workflow programado cada hora para leer citas desde Google Sheets, evaluar ventanas horarias de recordatorio (24h, 12h y 1h), enviar notificaciones por WhatsApp mediante Evolution API y actualizar el estado de envío para evitar duplicados.
+- **01 - Guardar Cita (Shared):** [Documentación técnica](docs/01-shared-guardar-cita.md) · [Workflow JSON](workflows/01-shared-guardar-cita.json)
+- **11 - Agente Recepcionista (Jana):** [Documentación técnica](docs/11-agent-recepcionista.md) · [Workflow JSON](workflows/11-agent-recepcionista.json)
 
 ---
 
