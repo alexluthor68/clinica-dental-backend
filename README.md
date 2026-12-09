@@ -4,9 +4,10 @@ Repositorio del backend y flujos de automatización para **Clínica DentaPlus**,
 
 ## Documentación y Workflows
 
-- **01 - Guardar Cita (Shared):** [Documentación técnica](docs/01-shared-guardar-cita.md) · [Workflow JSON](workflows/01-shared-guardar-cita.json)
-- **02 - Webhook Reserva Landing (Shared):** [Documentación técnica](docs/02-shared-webhook-reserva-landing.md) · [Workflow JSON](workflows/02-shared-webhook-reserva-landing.json)
-- **11 - Agente Recepcionista (Jana):** [Documentación técnica](docs/11-agent-recepcionista.md) · [Workflow JSON](workflows/11-agent-recepcionista.json)
+- **01 - Guardar Cita (Shared):** [Documentación técnica](docs/01-shared-guardar-cita.md) · [Workflow JSON](workflows/01-shared-guardar-cita.json).
+- **02 - Webhook Reserva Landing (Shared):** [Documentación técnica](docs/02-shared-webhook-reserva-landing.md) · [Workflow JSON](workflows/02-shared-webhook-reserva-landing.json).
+- **10 - Calendar Operations (Tool):** [Documentación técnica](docs/10-tool-calendar-operations.md) · [Workflow JSON](workflows/10-tool-calendar-operations.json).
+- **11 - Agente Recepcionista (Jana):** [Documentación técnica](docs/11-agent-recepcionista.md) · [Workflow JSON](workflows/11-agent-recepcionista.json).
 - **20 - Recordatorios Automáticos por WhatsApp (CRON):** Workflow programado cada hora para leer citas desde Google Sheets, evaluar ventanas horarias de recordatorio (24h, 12h y 1h), enviar notificaciones por WhatsApp mediante Evolution API y actualizar el estado de envío para evitar duplicados.
 
 ---
