@@ -16,6 +16,7 @@ Repositorio del backend y flujos de automatización para **Clínica DentaPlus**,
 - **11 - Agente Recepcionista (Jana):** [Documentación técnica](docs/11-agent-recepcionista.md) · [Workflow JSON](workflows/11-agent-recepcionista.json)
 - **20 - Recordatorios Automáticos por WhatsApp (CRON):** [Documentación técnica](docs/20-cron-recordatorios-automaticos.md) · [Workflow JSON](workflows/20-cron-recordatorios-automaticos.json).
 - **21 - Recordatorio de Asistencia 2h (CRON):** [Documentación técnica](docs/21-cron-recordatorio-asistencia.md) · [Workflow JSON](workflows/21-cron-recordatorio-asistencia.json).
+- **22 - Limpieza y Cierre de Citas (CRON):** [Documentación técnica](docs/22-cron-limpieza-cierre-citas.md) · [Workflow JSON](workflows/22-cron-limpieza-cierre-citas.json).
 - **99 - Alertas de Error (Ops):** [Documentación técnica](docs/99-ops-alertas-error.md) · [Workflow JSON](workflows/99-ops-alertas-error.json).
 
 ## Requisitos Generales al Importar Workflows

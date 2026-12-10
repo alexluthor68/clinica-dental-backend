@@ -1,0 +1,358 @@
+{
+  "name": "22 - [CRON] DentaPlus - Limpieza y Cierre de Citas",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 23,
+              "triggerAtMinute": 30
+            }
+          ]
+        }
+      },
+      "id": "22d622e4-a333-4583-82c8-b3687c44ece8",
+      "name": "23:30 Diario",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -1808,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{\n  json: {\n    clinic_name:        'Clínica DentaPlus',\n    timezone:           'America/Bogota',\n    sheets_id:          'TU_SHEETS_ID_DENTAPLUS',\n    sheets_tab_name:    'Citas',\n    whatsapp_instance:  'dentaplus-principal',\n    country_code:       '57',\n    followup_wait_days: 3\n  }\n}];"
+      },
+      "id": "013d3a94-b8c4-475d-9da5-8d764ab5180b",
+      "name": "Config Clinica",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1536,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config Clinica').first().json.sheets_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Config Clinica').first().json.sheets_tab_name }}",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "172cde04-df98-46ff-8e4f-33dce7791d27",
+      "name": "Leer Citas",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -1296,
+        400
+      ],
+      "retryOnFail": true,
+      "credentials": {
+        "googleApi": {
+          "id": "TU_GOOGLE_SERVICE_ACCOUNT_ID",
+          "name": "Google Service Account account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst result = [];\nconst cfg = $('Config Clinica').first().json;\nconst tz = cfg.timezone || 'America/Bogota';\nconst ahora = DateTime.now().setZone(tz);\n\nfunction parseFechaCita(fecha, hora, tz) {\n  if (hora) {\n    const dt1 = DateTime.fromFormat(fecha + ' ' + hora, 'd/M/yyyy H:mm',    { zone: tz });\n    if (dt1.isValid) return dt1;\n    const dt2 = DateTime.fromFormat(fecha + ' ' + hora, 'yyyy-MM-dd H:mm',  { zone: tz });\n    if (dt2.isValid) return dt2;\n    const dt3 = DateTime.fromFormat(fecha + ' ' + hora, 'M/d/yyyy H:mm',    { zone: tz });\n    if (dt3.isValid) return dt3;\n    const dt4 = DateTime.fromFormat(fecha + ' ' + hora, 'dd/MM/yyyy HH:mm', { zone: tz });\n    if (dt4.isValid) return dt4;\n  }\n  const d1 = DateTime.fromFormat(fecha, 'd/M/yyyy',   { zone: tz });\n  if (d1.isValid) return d1.endOf('day');\n  const d2 = DateTime.fromFormat(fecha, 'yyyy-MM-dd', { zone: tz });\n  if (d2.isValid) return d2.endOf('day');\n  const d3 = DateTime.fromFormat(fecha, 'M/d/yyyy',   { zone: tz });\n  if (d3.isValid) return d3.endOf('day');\n  const d4 = DateTime.fromFormat(fecha, 'dd/MM/yyyy', { zone: tz });\n  if (d4.isValid) return d4.endOf('day');\n  return null;\n}\n\nconst estadosFinales = ['cancelada', 'completada', 'no asistió', 'no asistio'];\n\nfor (const item of items) {\n  const cita = item.json;\n  const fechaStr = String(cita.Fecha_Cita ?? '').trim();\n  if (!fechaStr) continue;\n  const horaStr = String(cita.Hora_Cita ?? '').trim();\n\n  const citaDt = parseFechaCita(fechaStr, horaStr, tz);\n  if (!citaDt) continue;\n\n  // Cierra las citas correspondientes al día de hoy que ya ocurrieron\n  if (!citaDt.hasSame(ahora, 'day')) continue;\n  if (citaDt.toMillis() > ahora.toMillis()) continue;\n\n  const estado = String(cita.Estado ?? '').trim();\n  if (estadosFinales.includes(estado.toLowerCase())) continue;\n\n  const esPosibleNoAsistencia = estado.toLowerCase() === 'posible no asistencia';\n  const estado_nuevo = esPosibleNoAsistencia ? 'No Asistió' : 'Completada';\n\n  result.push({\n    json: {\n      ...cita,\n      estado_nuevo\n    }\n  });\n}\nreturn result;"
+      },
+      "id": "2aec9495-ce61-41f1-903e-9e3bb708dc12",
+      "name": "Filtrar Citas Pasadas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1056,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config Clinica').first().json.sheets_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Config Clinica').first().json.sheets_tab_name }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ID": "={{ $json.ID }}",
+            "Estado": "={{ $json.estado_nuevo }}",
+            "row_number": "={{ $json.row_number }}"
+          },
+          "matchingColumns": [
+            "ID"
+          ],
+          "schema": [
+            {
+              "id": "ID",
+              "displayName": "ID",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Estado",
+              "displayName": "Estado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED"
+        }
+      },
+      "id": "23a9bbbd-a108-41f0-be2c-8df444bbe9f8",
+      "name": "Marcar Completada",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -816,
+        400
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googleApi": {
+          "id": "TU_GOOGLE_SERVICE_ACCOUNT_ID",
+          "name": "Google Service Account account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": "={{ $('Config Clinica').first().json.followup_wait_days }}",
+        "unit": "days"
+      },
+      "id": "63333895-dcdd-435e-8303-b8f3248dd0a7",
+      "name": "Esperar N días",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        -816,
+        640
+      ],
+      "webhookId": "ecf43a58-31d2-4b5a-bfa4-11a3ba451a5b"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "70fb1c4b-7642-4469-8272-a9eefb6b450f",
+              "leftValue": "={{ $json.estado_nuevo }}",
+              "rightValue": "Completada",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            },
+            {
+              "id": "2905d057-65c5-4fad-8bce-7cf710285101",
+              "leftValue": "={{ String($json.Paciente_Telefono || '').replace(/\\D/g, '').length }}",
+              "rightValue": 7,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -1120,
+        656
+      ],
+      "id": "67e766e3-1d46-4e78-8657-f567a2255f33",
+      "name": "Asistio a la Cita"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://host.docker.internal:8080/message/sendText/' + $('Config Clinica').first().json.whatsapp_instance }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "<REDACTED>"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "number",
+              "value": "={{ (() => { const cc = String($('Config Clinica').first().json.country_code || '57'); let p = String($json.Paciente_Telefono || '').replace(/\\D/g, ''); if (p.startsWith(cc) && p.length > 10) p = p.slice(cc.length); return cc + p + '@s.whatsapp.net'; })() }}"
+            },
+            {
+              "name": "text",
+              "value": "={{ '👋 Hola ' + String($json.Paciente_Nombre || 'Paciente').trim() + '! 🦷✨\\n\\nTe escribimos desde *' + $('Config Clinica').first().json.clinic_name + '* para hacer seguimiento a tu atención odontológica del ' + $json.Fecha_Cita + ' (' + (String($json.Tipo_Cita || '').trim() || 'Consulta Odontológica') + ').\\n\\n¿Cómo te has sentido y cómo va tu evolución después del tratamiento? 😊\\n\\nSi tienes alguna molestia o deseas agendar un control, respóndenos por aquí y con gusto te atendemos.' }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -608,
+        640
+      ],
+      "id": "a3f6fb7b-a327-4456-b66f-c4be37742fbe",
+      "name": "Seguimiento WhatsApp",
+      "retryOnFail": true,
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "23:30 Diario": {
+      "main": [
+        [
+          {
+            "node": "Config Clinica",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config Clinica": {
+      "main": [
+        [
+          {
+            "node": "Leer Citas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer Citas": {
+      "main": [
+        [
+          {
+            "node": "Filtrar Citas Pasadas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtrar Citas Pasadas": {
+      "main": [
+        [
+          {
+            "node": "Marcar Completada",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Asistio a la Cita",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Esperar N días": {
+      "main": [
+        [
+          {
+            "node": "Seguimiento WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Asistio a la Cita": {
+      "main": [
+        [
+          {
+            "node": "Esperar N días",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Bogota",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "errorWorkflow": "TU_ERROR_WORKFLOW_ID",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "executionTimeout": -1,
+    "binaryMode": "separate"
+  },
+  "versionId": "<REDACTED>",
+  "meta": {
+    "instanceId": "<REDACTED>"
+  },
+  "id": "<REDACTED>",
+  "tags": [
+    {
+      "updatedAt": "2026-11-17T00:06:20.094Z",
+      "createdAt": "2026-11-17T00:06:20.094Z",
+      "id": "<REDACTED>",
+      "name": "Plantilla DentaPlus"
+    }
+  ]
+}
