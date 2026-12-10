@@ -1,0 +1,530 @@
+{
+  "name": "21 - [CRON] DentaPlus - Recordatorio Asistencia",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      },
+      "id": "a8a22282-e1ce-4911-b214-8dcd3dee75e1",
+      "name": "7:00 Diario",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -1808,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{\n  json: {\n    clinic_name:                 'Clínica DentaPlus',\n    timezone:                    'America/Bogota',\n    sheets_id:                   'TU_SHEETS_ID_DENTAPLUS',\n    sheets_tab_name:             'Citas',\n    whatsapp_instance:           'dentaplus-principal',\n    country_code:                '57',\n    reminder_anticipation_hours: 2,\n    reminder_wait_minutes:       45\n  }\n}];"
+      },
+      "id": "dfe3f603-60c4-4364-9556-591609c6d3d2",
+      "name": "Config Clinica",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1568,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config Clinica').first().json.sheets_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Config Clinica').first().json.sheets_tab_name }}",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "9cf6ccff-c898-49d9-88a6-625e600233ba",
+      "name": "Leer Citas",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -1328,
+        400
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googleApi": {
+          "id": "TU_GOOGLE_SERVICE_ACCOUNT_ID",
+          "name": "Google Service Account account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst cfg = $('Config Clinica').first().json;\nconst tz = cfg.timezone || 'America/Bogota';\nconst ahora = DateTime.now().setZone(tz);\nconst horasAntes = Number(cfg.reminder_anticipation_hours || 2);\nconst result = [];\n\nfunction parseFechaCita(fecha, hora, tz) {\n  const dt1 = DateTime.fromFormat(fecha + ' ' + hora, 'd/M/yyyy H:mm',    { zone: tz });\n  if (dt1.isValid) return dt1;\n  const dt2 = DateTime.fromFormat(fecha + ' ' + hora, 'yyyy-MM-dd H:mm',  { zone: tz });\n  if (dt2.isValid) return dt2;\n  const dt3 = DateTime.fromFormat(fecha + ' ' + hora, 'M/d/yyyy H:mm',    { zone: tz });\n  if (dt3.isValid) return dt3;\n  const dt4 = DateTime.fromFormat(fecha + ' ' + hora, 'dd/MM/yyyy HH:mm', { zone: tz });\n  if (dt4.isValid) return dt4;\n  return null;\n}\n\nfor (const item of items) {\n  const cita = item.json;\n  const fechaStr = String(cita.Fecha_Cita || '').trim();\n  const horaStr  = String(cita.Hora_Cita  || '').trim();\n  if (!fechaStr || !horaStr) continue;\n\n  const citaDt = parseFechaCita(fechaStr, horaStr, tz);\n  if (!citaDt) continue;\n  if (!citaDt.hasSame(ahora, 'day')) continue;\n\n  const estado = String(cita.Estado || '').trim();\n  if (!['', 'Confirmada', 'Pendiente', 'Agendada'].includes(estado)) continue;\n\n  const telRaw = String(cita.Paciente_Telefono || '').replace(/\\D/g, '');\n  if (telRaw.length < 7) continue;\n\n  const reminderDt = citaDt.minus({ hours: horasAntes });\n  if (reminderDt.toMillis() <= ahora.toMillis() + 300000) continue;\n\n  result.push({\n    json: {\n      ...cita,\n      reminderAt: reminderDt.toISO(),\n      appointmentAt: citaDt.toISO()\n    }\n  });\n}\nreturn result;"
+      },
+      "id": "84adeb1e-093f-4d21-a899-c6e4ba62e0da",
+      "name": "Filtrar Citas de Hoy",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1088,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "specificTime",
+        "dateTime": "={{ $json.reminderAt }}"
+      },
+      "id": "6a314676-2b00-469f-9ca0-dbdb5cc262ac",
+      "name": "Esperar Hasta Recordatorio",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        -848,
+        400
+      ],
+      "webhookId": "d4ed51a6-e249-4d08-9950-7034c09498f8"
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config Clinica').first().json.sheets_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Config Clinica').first().json.sheets_tab_name }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ID": "={{ $('Esperar Hasta Recordatorio').item.json.ID }}",
+            "Estado": "Recordatorio Enviado"
+          },
+          "matchingColumns": [
+            "ID"
+          ],
+          "schema": [
+            {
+              "id": "ID",
+              "displayName": "ID",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Estado",
+              "displayName": "Estado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED"
+        }
+      },
+      "id": "ac0c75c4-163a-4cd2-94d7-4024dcab093e",
+      "name": "Marcar Recordatorio Enviado",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -368,
+        400
+      ],
+      "credentials": {
+        "googleApi": {
+          "id": "TU_GOOGLE_SERVICE_ACCOUNT_ID",
+          "name": "Google Service Account account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": "={{ $('Config Clinica').first().json.reminder_wait_minutes }}",
+        "unit": "minutes"
+      },
+      "id": "b184c149-efe6-4266-922f-e5bbcdf0cf71",
+      "name": "Esperar Respuesta",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        -128,
+        400
+      ],
+      "webhookId": "739ed241-0e89-487b-9f3b-27c7773d2841"
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config Clinica').first().json.sheets_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Config Clinica').first().json.sheets_tab_name }}",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "d5994163-279e-4cf6-845e-ef72853a05c7",
+      "name": "Leer Estado Actual",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        128,
+        400
+      ],
+      "credentials": {
+        "googleApi": {
+          "id": "TU_GOOGLE_SERVICE_ACCOUNT_ID",
+          "name": "Google Service Account account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const citaId = String($('Esperar Hasta Recordatorio').item.json.ID || '');\nconst rows = $input.all();\nconst row = rows.find(r => String(r.json.ID || '') === citaId);\nif (!row) return [{ json: { continuar: false, citaId, motivo: 'no_encontrada' } }];\nconst estadoActual = String(row.json.Estado || '').trim();\nreturn [{\n  json: {\n    continuar: estadoActual === 'Recordatorio Enviado',\n    estadoActual,\n    citaId,\n    ID: row.json.ID,\n    row_number: row.json.row_number\n  }\n}];"
+      },
+      "id": "de8d50bf-3afd-4a69-b047-fb60cbf7e50e",
+      "name": "Verificar Estado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        368,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "if-cond-bv-001",
+              "leftValue": "={{ $json.continuar }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ba1958ca-cfd5-4fd3-91b1-05d1b1a71392",
+      "name": "Sigue Sin Confirmar",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        608,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config Clinica').first().json.sheets_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Config Clinica').first().json.sheets_tab_name }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ID": "={{ $json.ID }}",
+            "Estado": "Posible No Asistencia",
+            "row_number": "={{ $json.row_number }}"
+          },
+          "matchingColumns": [
+            "ID"
+          ],
+          "schema": [
+            {
+              "id": "ID",
+              "displayName": "ID",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Estado",
+              "displayName": "Estado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED"
+        }
+      },
+      "id": "edf02867-d595-4f2a-a4d9-d052434005a3",
+      "name": "Marcar Posible No Asistencia",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        848,
+        400
+      ],
+      "credentials": {
+        "googleApi": {
+          "id": "TU_GOOGLE_SERVICE_ACCOUNT_ID",
+          "name": "Google Service Account account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://host.docker.internal:8080/message/sendText/' + $('Config Clinica').first().json.whatsapp_instance }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "<REDACTED>"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "number",
+              "value": "={{ (() => { const cc = String($('Config Clinica').first().json.country_code || '57'); let p = String($json.Paciente_Telefono || '').replace(/\\D/g, ''); if (p.startsWith(cc) && p.length > 10) p = p.slice(cc.length); return cc + p + '@s.whatsapp.net'; })() }}"
+            },
+            {
+              "name": "text",
+              "value": "={{ '👋 Hola ' + String($json.Paciente_Nombre || 'Paciente').trim() + '! 🦷 Te escribimos desde *' + $('Config Clinica').first().json.clinic_name + '* para confirmar tu cita odontológica de *hoy*:\\n\\n🕒 *Hora:* ' + $json.Hora_Cita + '\\n🦷 *Tratamiento:* ' + (String($json.Tipo_Cita || '').trim() || 'Consulta Odontológica') + '\\n\\n¿Confirmas tu asistencia? Responde:\\n✅ *SÍ* — Te esperamos\\n❌ *NO* — Para liberar o reprogramar el espacio' }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -592,
+        400
+      ],
+      "id": "548d48e3-0e04-44d5-92fb-d98b98b30998",
+      "name": "Enviar Recordatorio WhatsApp",
+      "retryOnFail": true,
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "7:00 Diario": {
+      "main": [
+        [
+          {
+            "node": "Config Clinica",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config Clinica": {
+      "main": [
+        [
+          {
+            "node": "Leer Citas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer Citas": {
+      "main": [
+        [
+          {
+            "node": "Filtrar Citas de Hoy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtrar Citas de Hoy": {
+      "main": [
+        [
+          {
+            "node": "Esperar Hasta Recordatorio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Esperar Hasta Recordatorio": {
+      "main": [
+        [
+          {
+            "node": "Enviar Recordatorio WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marcar Recordatorio Enviado": {
+      "main": [
+        [
+          {
+            "node": "Esperar Respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Esperar Respuesta": {
+      "main": [
+        [
+          {
+            "node": "Leer Estado Actual",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer Estado Actual": {
+      "main": [
+        [
+          {
+            "node": "Verificar Estado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verificar Estado": {
+      "main": [
+        [
+          {
+            "node": "Sigue Sin Confirmar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sigue Sin Confirmar": {
+      "main": [
+        [
+          {
+            "node": "Marcar Posible No Asistencia",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Enviar Recordatorio WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Marcar Recordatorio Enviado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Bogota",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "errorWorkflow": "TU_ERROR_WORKFLOW_ID",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "binaryMode": "separate"
+  },
+  "versionId": "<REDACTED>",
+  "meta": {
+    "instanceId": "<REDACTED>"
+  },
+  "id": "<REDACTED>",
+  "tags": [
+    {
+      "updatedAt": "2026-11-17T00:06:20.094Z",
+      "createdAt": "2026-11-17T00:06:20.094Z",
+      "id": "<REDACTED>",
+      "name": "Plantilla DentaPlus"
+    }
+  ]
+}
