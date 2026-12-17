@@ -20,7 +20,7 @@
         "operation": "appendOrUpdate",
         "documentId": {
           "__rl": true,
-          "value": "={{ $json.sheets_id || $json.body?.sheets_id || '<REDACTED>' }}",
+          "value": "={{ (() => {\n  const trig = $('Execute Workflow Trigger').first()?.json || {};\n  let parsed = {};\n  try {\n    if (typeof trig.query === 'string' && trig.query.trim()) parsed = JSON.parse(trig.query);\n    else if (trig.query && typeof trig.query === 'object') parsed = trig.query;\n  } catch (e) { parsed = {}; }\n  return parsed.sheets_id || trig.sheets_id || trig.body?.sheets_id || $json.sheets_id || '10V1Tkhu2omYHWOEI5Z2xmJ-EXvv5_AVYdseIA3_Y8C8';\n})() }}",
           "mode": "id"
         },
         "sheetName": {
@@ -140,7 +140,7 @@
         "operation": "append",
         "documentId": {
           "__rl": true,
-          "value": "={{ $('Execute Workflow Trigger').item.json.sheets_id || $('Execute Workflow Trigger').item.json.body?.sheets_id || $json.sheets_id || '<REDACTED>' }}",
+          "value": "={{ (() => {\n  const trig = $('Execute Workflow Trigger').first()?.json || {};\n  let parsed = {};\n  try {\n    if (typeof trig.query === 'string' && trig.query.trim()) {\n      parsed = JSON.parse(trig.query);\n    } else if (typeof trig.query === 'object' && trig.query !== null) {\n      parsed = trig.query;\n    }\n  } catch (e) {\n    parsed = {};\n  }\n  return (\n    parsed.sheets_id ||\n    trig.sheets_id ||\n    trig.body?.sheets_id ||\n    $json.sheets_id ||\n    '10V1Tkhu2omYHWOEI5Z2xmJ-EXvv5_AVYdseIA3_Y8C8'\n  );\n})() }}",
           "mode": "id"
         },
         "sheetName": {
