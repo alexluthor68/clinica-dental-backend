@@ -231,7 +231,16 @@
           "value": "Pacientes",
           "mode": "name"
         },
-        "options": {}
+        "options": {},
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Telefono",
+              "lookupValue": "={{ (() => { try { const jid = String($('Webhook Evolution API').first().json?.body?.data?.key?.remoteJid || ''); const id = jid.split('@')[0].replace(/\\D/g, ''); if (!id) return ''; return (jid.endsWith('@s.whatsapp.net') && id.length === 10 && !id.startsWith('57')) ? ('57' + id) : id; } catch (e) { return ''; } })() }}"
+            }
+          ]
+        },
+        "combineFilters": "=AND"
       },
       "id": "a8098052-b8b5-4240-ad08-46dc7cdc63db",
       "name": "Buscar Cliente",
@@ -268,7 +277,7 @@
           "value": {
             "ID": "={{ 'PAC-' + $now.toFormat('yyyyMMddHHmmss') }}",
             "Nombre": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Nombre', ``, 'string') }}",
-            "Telefono": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Telefono__using_to_match_', `Teléfono del paciente en dígitos (por ejemplo 10 dígitos o el número de WhatsApp sin @lid ni @s.whatsapp.net).`, 'string') }}",
+            "Telefono": "={{ (() => { const raw = String($fromAI('Telefono__using_to_match_', `Teléfono del paciente en dígitos (por ejemplo 10 dígitos o el número de WhatsApp sin @lid ni @s.whatsapp.net).`, 'string') || '').replace(/\\D/g, ''); return raw.length === 10 && !raw.startsWith('57') ? '57' + raw : raw; })() }}",
             "Email": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Email', ``, 'string') }}",
             "Fecha_nacimiento": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Fecha_nacimiento', ``, 'string') }}",
             "Fecha_registro": "={{ $now.format('yyyy-MM-dd HH:mm') }}",
@@ -1279,7 +1288,7 @@
       "parameters": {
         "documentId": {
           "__rl": true,
-          "value": "={{ (() => {\n  const rows = $('Leer DB Agentes').all();\n  const row = rows.find(r => r.json.Nombre_Clinica === 'Healthy teeth') || rows[0] || {};\n  const raw = String(row.json?.sheets_id || row.json?.Sheets_ID || '');\n  return raw.match(/[A-Za-z0-9_-]{25,}/)?.[0] || '10V1Tkhu2omYHWOEI5Z2xmJ-EXvv5_AVYdseIA3_Y8C8';\n})() }}",
+          "value": "={{ (() => {\n  const fallback = '<REDACTED_SHEETS_ID>';\n  try {\n    const cfg = $('Config Clinica').first().json || {};\n    const v = String(cfg.sheets_id || cfg.Sheets_ID || '').match(/[A-Za-z0-9_-]{25,}/)?.[0];\n    if (v) return v;\n  } catch (e) {}\n  try {\n    const rows = $('Leer DB Agentes').all().map(i => i.json || {});\n    let inst = '';\n    try { inst = String($('Webhook Evolution API').first().json?.body?.instance || '').toLowerCase().trim(); } catch (e) {}\n    const row = rows.find(r => {\n      const ri = String(r.instancia_evolution_api || r.Instancia_Evolution_API || '').toLowerCase().trim();\n      return inst && ri && ri === inst;\n    }) || rows.find(r => String(r.Nombre_Clinica || r.nombre_clinica || '').toLowerCase().trim() === 'healthy teeth') || rows[0] || {};\n    const v = String(row.sheets_id || row.Sheets_ID || row.sheet_id || '').match(/[A-Za-z0-9_-]{25,}/)?.[0];\n    if (v) return v;\n  } catch (e) {}\n  return fallback;\n})() }}",
           "mode": "id"
         },
         "sheetName": {
@@ -1287,7 +1296,17 @@
           "value": "Pacientes",
           "mode": "name"
         },
-        "options": {}
+        "options": {
+          "returnFirstMatch": true
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Telefono",
+              "lookupValue": "={{ (() => { try { const jid = String($('Webhook Evolution API').first().json?.body?.data?.key?.remoteJid || ''); const id = jid.split('@')[0].replace(/\\D/g, ''); if (!id) return ''; return (jid.endsWith('@s.whatsapp.net') && id.length === 10 && !id.startsWith('57')) ? ('57' + id) : id; } catch (e) { return ''; } })() }}"
+            }
+          ]
+        }
       },
       "id": "e8ec4c39-f9c2-4c18-97cc-97db4c7ed766",
       "name": "Buscar Nombre Cliente",
@@ -1298,8 +1317,8 @@
         96
       ],
       "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 1000,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
       "alwaysOutputData": true,
       "credentials": {
         "googleSheetsOAuth2Api": {

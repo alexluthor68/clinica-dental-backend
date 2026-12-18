@@ -20,7 +20,7 @@
         "operation": "appendOrUpdate",
         "documentId": {
           "__rl": true,
-          "value": "={{ (() => {\n  const trig = $('Execute Workflow Trigger').first()?.json || {};\n  let parsed = {};\n  try {\n    if (typeof trig.query === 'string' && trig.query.trim()) parsed = JSON.parse(trig.query);\n    else if (trig.query && typeof trig.query === 'object') parsed = trig.query;\n  } catch (e) { parsed = {}; }\n  return parsed.sheets_id || trig.sheets_id || trig.body?.sheets_id || $json.sheets_id || '10V1Tkhu2omYHWOEI5Z2xmJ-EXvv5_AVYdseIA3_Y8C8';\n})() }}",
+          "value": "={{ (() => {\n  const trig = $('Execute Workflow Trigger').first()?.json || {};\n  let parsed = {};\n  try {\n    if (typeof trig.query === 'string' && trig.query.trim()) parsed = JSON.parse(trig.query);\n    else if (trig.query && typeof trig.query === 'object') parsed = trig.query;\n  } catch (e) { parsed = {}; }\n  return parsed.sheets_id || trig.sheets_id || trig.body?.sheets_id || $json.sheets_id || '<REDACTED>';\n})() }}",
           "mode": "id"
         },
         "sheetName": {
@@ -31,7 +31,7 @@
         "columns": {
           "mappingMode": "defineBelow",
           "value": {
-            "Telefono": "={{ (() => { let p = {}; try { p = JSON.parse($('Execute Workflow Trigger').first().json.query || '{}'); } catch(e) {} const d = $('Execute Workflow Trigger').first().json || {}; return String(p.patient_phone || p.telefono || d.patient_phone || d.telefono || d.body?.patient_phone || d.body?.telefono || '').replace(/\\D/g, ''); })() }}",
+            "Telefono": "={{ (() => { let p = {}; try { p = JSON.parse($('Execute Workflow Trigger').first().json.query || '{}'); } catch(e) {} const d = $('Execute Workflow Trigger').first().json || {}; const digits = String(p.patient_phone || p.telefono || d.patient_phone || d.telefono || d.body?.patient_phone || d.body?.telefono || '').replace(/\\D/g, ''); return digits.length === 10 && !digits.startsWith('57') ? '57' + digits : digits; })() }}",
             "ID": "={{ 'PAC-' + $now.toFormat('yyyyMMddHHmmss') }}",
             "Nombre": "={{ (() => { let p = {}; try { p = JSON.parse($('Execute Workflow Trigger').first().json.query || '{}'); } catch(e) {} const d = $('Execute Workflow Trigger').first().json || {}; return p.patient_name || p.nombre || d.patient_name || d.nombre || d.body?.patient_name || d.body?.nombre || d.body?.cliente_nombre || ''; })() }}",
             "Email": "={{ $json.patient_email || $json.body?.patient_email || $json.email || $json.body?.email || '' }}",
@@ -140,7 +140,7 @@
         "operation": "append",
         "documentId": {
           "__rl": true,
-          "value": "={{ (() => {\n  const trig = $('Execute Workflow Trigger').first()?.json || {};\n  let parsed = {};\n  try {\n    if (typeof trig.query === 'string' && trig.query.trim()) {\n      parsed = JSON.parse(trig.query);\n    } else if (typeof trig.query === 'object' && trig.query !== null) {\n      parsed = trig.query;\n    }\n  } catch (e) {\n    parsed = {};\n  }\n  return (\n    parsed.sheets_id ||\n    trig.sheets_id ||\n    trig.body?.sheets_id ||\n    $json.sheets_id ||\n    '10V1Tkhu2omYHWOEI5Z2xmJ-EXvv5_AVYdseIA3_Y8C8'\n  );\n})() }}",
+          "value": "={{ (() => {\n  const trig = $('Execute Workflow Trigger').first()?.json || {};\n  let parsed = {};\n  try {\n    if (typeof trig.query === 'string' && trig.query.trim()) {\n      parsed = JSON.parse(trig.query);\n    } else if (typeof trig.query === 'object' && trig.query !== null) {\n      parsed = trig.query;\n    }\n  } catch (e) {\n    parsed = {};\n  }\n  return (\n    parsed.sheets_id ||\n    trig.sheets_id ||\n    trig.body?.sheets_id ||\n    $json.sheets_id ||\n    '<REDACTED>'\n  );\n})() }}",
           "mode": "id"
         },
         "sheetName": {
