@@ -23,3 +23,10 @@ build/
 Thumbs.db
 .idea/
 .vscode/
+
+# SQLite / dumps temporales
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+_tmp_*
