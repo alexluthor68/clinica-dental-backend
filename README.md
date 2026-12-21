@@ -10,10 +10,11 @@ Repositorio del backend y flujos de automatización para **Clínica DentaPlus**,
 
 ## Documentación y Workflows
 
-- **01 - Guardar Cita (Shared):** [Documentación técnica](docs/01-shared-guardar-cita.md) · [Workflow JSON](workflows/01-shared-guardar-cita.json)
-- **02 - Webhook Reserva Landing (Shared):** [Documentación técnica](docs/02-shared-webhook-reserva-landing.md) · [Workflow JSON](workflows/02-shared-webhook-reserva-landing.json)
-- **10 - Calendar Operations (Tool):** [Documentación técnica](docs/10-tool-calendar-operations.md) · [Workflow JSON](workflows/10-tool-calendar-operations.json)
-- **11 - Agente Recepcionista (Jana):** [Documentación técnica](docs/11-agent-recepcionista.md) · [Workflow JSON](workflows/11-agent-recepcionista.json)
+- **00 - Onboarding Automático (Core):** [Documentación técnica](docs/00-core-onboarding-automatico.md) | [Workflow JSON](workflows/00-core-onboarding-automatico.json).
+- **01 - Guardar Cita (Shared):** [Documentación técnica](docs/01-shared-guardar-cita.md) · [Workflow JSON](workflows/01-shared-guardar-cita.json).
+- **02 - Webhook Reserva Landing (Shared):** [Documentación técnica](docs/02-shared-webhook-reserva-landing.md) · [Workflow JSON](workflows/02-shared-webhook-reserva-landing.json).
+- **10 - Calendar Operations (Tool):** [Documentación técnica](docs/10-tool-calendar-operations.md) · [Workflow JSON](workflows/10-tool-calendar-operations.json).
+- **11 - Agente Recepcionista (Jana):** [Documentación técnica](docs/11-agent-recepcionista.md) · [Workflow JSON](workflows/11-agent-recepcionista.json).
 - **20 - Recordatorios Automáticos por WhatsApp (CRON):** [Documentación técnica](docs/20-cron-recordatorios-automaticos.md) · [Workflow JSON](workflows/20-cron-recordatorios-automaticos.json).
 - **21 - Recordatorio de Asistencia 2h (CRON):** [Documentación técnica](docs/21-cron-recordatorio-asistencia.md) · [Workflow JSON](workflows/21-cron-recordatorio-asistencia.json).
 - **22 - Limpieza y Cierre de Citas (CRON):** [Documentación técnica](docs/22-cron-limpieza-cierre-citas.md) · [Workflow JSON](workflows/22-cron-limpieza-cierre-citas.json).

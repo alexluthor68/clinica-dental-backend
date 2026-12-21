@@ -1,0 +1,1820 @@
+{
+  "id": "TU_WORKFLOW_ID",
+  "name": "00 - [CORE] DentaPlus - ONBOARDING AUTOMATICO",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "documentId": {
+          "__rl": true,
+          "value": "<TU_FORM_RESPONSES_SHEET_ID>",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Respuestas de formulario 1",
+          "mode": "name"
+        },
+        "event": "rowAdded",
+        "options": {}
+      },
+      "id": "1b5653ff-bc62-41a2-98ec-a60b54866068",
+      "name": "Nueva Respuesta Formulario",
+      "type": "n8n-nodes-base.googleSheetsTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1728,
+        400
+      ],
+      "retryOnFail": true,
+      "notesInFlow": false,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googleSheetsTriggerOAuth2Api": {
+          "id": "<TU_CREDENTIAL_ID>",
+          "name": "<TU_GOOGLE_SHEETS_TRIGGER_CREDENTIAL_NAME>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const results = [];\n\nfunction normalizeKey(str) {\n  return String(str || '')\n    .toLowerCase()\n    .normalize('NFD')\n    .replace(/[\\u0300-\\u036f]/g, '')\n    .replace(/\\s+/g, ' ')\n    .trim();\n}\n\nfunction getField(row, exactKeys, keywords = []) {\n  for (const k of exactKeys) {\n    if (row[k] !== undefined && row[k] !== null && String(row[k]).trim() !== '') {\n      return String(row[k]).trim();\n    }\n  }\n  const entries = Object.entries(row);\n  for (const kw of keywords) {\n    const normKw = normalizeKey(kw);\n    for (const [colName, val] of entries) {\n      if (val !== undefined && val !== null && String(val).trim() !== '') {\n        if (normalizeKey(colName).includes(normKw)) {\n          return String(val).trim();\n        }\n      }\n    }\n  }\n  return '';\n}\n\nfunction cleanCalendarId(rawVal) {\n  let val = String(rawVal || '').trim();\n  if (!val) return '';\n  if (val.includes('src=') || val.includes('cid=')) {\n    const match = val.match(/[?&](?:src|cid)=([^&]+)/i);\n    if (match && match[1]) {\n      val = decodeURIComponent(match[1]).trim();\n    }\n  }\n  return val;\n}\n\nfunction cleanLogoUrl(rawVal) {\n  const val = String(rawVal || '').trim();\n  if (!val) return '';\n  // Acepta únicamente URLs http/https válidas (incluyendo enlaces de Google Drive)\n  if (/^https?:\\/\\/[^\\s/$.?#].[^\\s]*$/i.test(val)) {\n    return val;\n  }\n  return '';\n}\n\nfor (const item of $input.all()) {\n  const row = item.json;\n  const timestamp = getField(row, ['Marca temporal', 'Timestamp'], ['marca temporal']);\n  if (!timestamp) continue;\n\n  const clinicName      = getField(row, ['Nombre_Clinica'], ['nombre oficial de su clinica', 'nombre de la clinica']);\n  const assistantName   = getField(row, ['Nombre_Asistente_IA'], ['nombre desea que tenga su asistente', 'asistente virtual']);\n  const address         = getField(row, ['Direccion_Fisica'], ['direccion exacta de la clinica', 'direccion']);\n  const horarioLV       = getField(row, ['Horario_LunVie'], ['lunes a viernes']);\n  const horarioSab      = getField(row, ['Horario_Sab'], ['sabados']);\n  const horarioDom      = getField(row, ['Horario_Dom'], ['horario domingos', 'domingos']);\n  const horarioFestivos = getField(row, ['Horario_Festivos', 'Festivos'], ['festivos']);\n  const email           = getField(row, ['Email_Contacto'], ['correo electronico', 'gmail']);\n  const whatsapp        = getField(row, ['WhatsApp_Oficial'], ['numero de whatsapp', 'whatsapp']);\n  const phone           = getField(row, ['Telefono_Emergencias'], ['emergencias']);\n  const servicios       = getField(row, ['Servicios_y_Precios'], ['servicios y precios']);\n  const anticipacion    = getField(row, ['Anticipacion_Minima_Cita'], ['tiempo minimo de anticipacion', 'anticipacion']);\n  const exclusiones     = getField(row, ['Exclusiones_Agendamiento'], ['motivos de consulta prohibidos', 'exclusiones']);\n  const descuentos      = getField(row, ['Politica_Descuentos'], ['piden descuentos', 'descuentos']);\n  const rawLogoURL      = getField(row, ['Logo_URL'], ['logo de su clinica', 'logo de la clinica', 'subir el logo', 'url del logo']);\n  const logoURL         = cleanLogoUrl(rawLogoURL);\n  const rawCalendarId   = getField(row, ['Calendar_ID'], ['id de tu google calendar', 'id de calendario']);\n  const calendarId      = cleanCalendarId(rawCalendarId);\n  const odontologos     = getField(row, ['Nombres_Odontologos', 'Odontologos', 'Nombres_Barberos'], ['odontologos', 'especialistas', 'doctores']);\n\n  const pacienteNombre      = getField(row, ['Paciente_Nombre', 'Nombre_Paciente']);\n  const pacienteTelefono    = getField(row, ['Paciente_Telefono', 'Telefono_Paciente']);\n  const tipoCita            = getField(row, ['Tipo_Cita', 'Servicio']);\n  const odontologoPreferido = getField(row, ['Odontologo_preferido', 'Odontologo_Preferido'], ['odontologo preferido']) || (odontologos.split(',')[0] || '').trim();\n\n  const clinicSlug = clinicName\n    .toLowerCase()\n    .normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')\n    .replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');\n\n  const horarioDomFinal = horarioDom\n    ? horarioDom + (horarioFestivos ? ' | Festivos: ' + horarioFestivos : ' (incluye festivos)')\n    : 'Cerrado';\n\n  results.push({\n    json: {\n      clinic_name:              clinicName,\n      clinic_slug:              clinicSlug,\n      Nombre_Clinica:           clinicName,\n      Nombre_Asistente_IA:      assistantName,\n      Direccion_Fisica:         address,\n      Horario_LunVie:           horarioLV,\n      Horario_Sab:              horarioSab,\n      Horario_Dom:              horarioDomFinal,\n      Horario_Festivos:         horarioFestivos,\n      Servicios_y_Precios:      servicios,\n      Email_Contacto:           email,\n      WhatsApp_Oficial:         whatsapp,\n      Telefono_Emergencias:     phone,\n      Exclusiones_Agendamiento: exclusiones,\n      Anticipacion_Minima_Cita: anticipacion,\n      Politica_Descuentos:      descuentos,\n      Logo_URL:                 logoURL,\n      WhatsApp_Instancia:       '',\n      Sheets_ID:                '',\n      Calendar_ID:              calendarId,\n      Odontologos:              odontologos,\n      Paciente_Nombre:          pacienteNombre,\n      Paciente_Telefono:        pacienteTelefono,\n      Tipo_Cita:                tipoCita,\n      Odontologo_preferido:     odontologoPreferido,\n      Status_Agente:            'Pendiente',\n      Fecha_Registro:           new Date().toLocaleDateString('es-CO', { timeZone: 'America/Bogota' }),\n      form_timestamp:           timestamp\n    }\n  });\n}\n\nreturn results;"
+      },
+      "id": "834fd5e1-072b-4aac-9af8-5b7ec99bf9e3",
+      "name": "Mapear Formulario",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1456,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "<TU_DB_AGENTES_SHEET_ID>",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Hoja 1",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Nombre_Clinica": "={{ $json.Nombre_Clinica }}",
+            "Nombre_Asistente_IA": "={{ $json.Nombre_Asistente_IA }}",
+            "Direccion_Fisica": "={{ $json.Direccion_Fisica }}",
+            "Horario_LunVie": "={{ $json.Horario_LunVie }}",
+            "Horario_Sab": "={{ $json.Horario_Sab }}",
+            "Horario_Dom": "={{ $json.Horario_Dom }}",
+            "Servicios_y_Precios": "={{ $json.Servicios_y_Precios }}",
+            "Email_Contacto": "={{ $json.Email_Contacto }}",
+            "WhatsApp_Oficial": "={{ $json.WhatsApp_Oficial }}",
+            "Telefono_Emergencias": "={{ $json.Telefono_Emergencias }}",
+            "Exclusiones_Agendamiento": "={{ $json.Exclusiones_Agendamiento }}",
+            "Anticipacion_Minima_Cita": "={{ $json.Anticipacion_Minima_Cita }}",
+            "Politica_Descuentos": "={{ $json.Politica_Descuentos }}",
+            "Logo_URL": "={{ $json.Logo_URL }}",
+            "Calendar_ID": "={{ $json.Calendar_ID }}",
+            "Status_Agente": "Pendiente",
+            "Fecha_Registro": "={{ $json.Fecha_Registro }}",
+            "Odontologos": "={{ $json.Odontologos }}"
+          },
+          "matchingColumns": [
+            "Nombre_Clinica"
+          ],
+          "schema": [
+            {
+              "id": "Nombre_Clinica",
+              "displayName": "Nombre_Clinica",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Nombre_Asistente_IA",
+              "displayName": "Nombre_Asistente_IA",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Direccion_Fisica",
+              "displayName": "Direccion_Fisica",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Horario_LunVie",
+              "displayName": "Horario_LunVie",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Horario_Sab",
+              "displayName": "Horario_Sab",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Horario_Dom",
+              "displayName": "Horario_Dom",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Servicios_y_Precios",
+              "displayName": "Servicios_y_Precios",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Email_Contacto",
+              "displayName": "Email_Contacto",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Telefono_Emergencias",
+              "displayName": "Telefono_Emergencias",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Exclusiones_Agendamiento",
+              "displayName": "Exclusiones_Agendamiento",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Anticipacion_Minima_Cita",
+              "displayName": "Anticipacion_Minima_Cita",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Politica_Descuentos",
+              "displayName": "Politica_Descuentos",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status_Agente",
+              "displayName": "Status_Agente",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Fecha_Registro",
+              "displayName": "Fecha_Registro",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Calendar_ID",
+              "displayName": "Calendar_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Sheets_ID",
+              "displayName": "Sheets_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "WhatsApp_Instancia",
+              "displayName": "WhatsApp_Instancia",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "WhatsApp_Oficial",
+              "displayName": "WhatsApp_Oficial",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Logo_URL",
+              "displayName": "Logo_URL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Odontologos",
+              "displayName": "Odontologos",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "5ca9e182-bd4d-4c20-9fb8-be582fc52314",
+      "name": "Agregar a DB Agentes Dental",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -1120,
+        400
+      ],
+      "credentials": {
+        "googleApi": {
+          "id": "<TU_CREDENTIAL_ID>",
+          "name": "<TU_GOOGLE_SERVICE_ACCOUNT_CREDENTIAL_NAME>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://host.docker.internal:8080/message/sendText/<TU_EVOLUTION_INSTANCE_ADMIN>' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "<REDACTED_EVOLUTION_API_KEY>"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  number: $('Mapear Formulario').first().json.WhatsApp_Oficial,\n  text: `Hola! Somos el equipo de DentaPlus AI.\\n\\nHemos recibido tu formulario de configuracion para ${$('Mapear Formulario').first().json.clinic_name}. Tu asistente virtual ${$('Mapear Formulario').first().json.Nombre_Asistente_IA} esta siendo configurado.\\n\\nEn breve te contactaremos para completar la instalacion.`\n}) }}",
+        "options": {}
+      },
+      "id": "ca492675-9dc3-4210-b986-abf54e02e47d",
+      "name": "Confirmar al Cliente",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -1296,
+        656
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ properties: { title: $('Preparar Crear Sheet').first().json.sheetTitle }, sheets: [{ properties: { title: 'Citas' } }] }) }}",
+        "options": {}
+      },
+      "id": "598f2601-a271-441a-986d-ad693efbafd1",
+      "name": "Crear Sheet Dental",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -848,
+        592
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "<TU_CREDENTIAL_ID>",
+          "name": "<TU_GOOGLE_SHEETS_OAUTH2_CREDENTIAL_NAME>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://www.googleapis.com/drive/v3/files/' + $('Crear Sheet Dental').first().json.spreadsheetId + '/permissions?sendNotificationEmail=false' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "role",
+              "value": "writer"
+            },
+            {
+              "name": "type",
+              "value": "user"
+            },
+            {
+              "name": "emailAddress",
+              "value": "={{ $('Mapear Formulario').first().json.Email_Contacto }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "01f51ef4-b919-4641-aad5-4c0bd7c89d25",
+      "name": "Compartir Sheet con Dental",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -464,
+        592
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "<TU_CREDENTIAL_ID>",
+          "name": "<TU_GOOGLE_SHEETS_OAUTH2_CREDENTIAL_NAME>"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8080/instance/create",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "<REDACTED_EVOLUTION_API_KEY>"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ instanceName: $('Mapear Formulario').first().json.clinic_slug, qrcode: true, integration: 'WHATSAPP-BAILEYS' }) }}",
+        "options": {}
+      },
+      "id": "987c6b91-f5df-4242-a19a-1f2ec748fcb7",
+      "name": "Crear Instancia WA",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -304,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "url": "http://host.docker.internal:5678/api/v1/workflows/<TU_TEMPLATE_ALERTAS_WORKFLOW_ID>",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-N8N-API-KEY",
+              "value": "{{ $env.N8N_API_KEY }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3ad07406-d297-4161-ba14-6b8efc39199f",
+      "name": "GET Alertas Template",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -96,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "url": "http://host.docker.internal:5678/api/v1/workflows/<TU_TEMPLATE_RECORDATORIOS_WORKFLOW_ID>",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-N8N-API-KEY",
+              "value": "{{ $env.N8N_API_KEY }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "cb7e72be-5cc4-4a70-9a97-acabdc6c2b76",
+      "name": "GET Recordatorios Template",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        80,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "url": "http://host.docker.internal:5678/api/v1/workflows/<TU_TEMPLATE_LIMPIEZA_WORKFLOW_ID>",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-N8N-API-KEY",
+              "value": "{{ $env.N8N_API_KEY }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4b9bd88e-3ead-427d-9b14-a2e5704f3539",
+      "name": "GET Limpieza Template",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        320,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "url": "http://host.docker.internal:5678/api/v1/workflows/<TU_TEMPLATE_ASISTENCIA_WORKFLOW_ID>",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-N8N-API-KEY",
+              "value": "{{ $env.N8N_API_KEY }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "31d156e4-1dae-487b-a3be-9b9d67343462",
+      "name": "GET Asistencia Template",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        560,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "url": "http://host.docker.internal:5678/api/v1/workflows/<TU_TEMPLATE_RECEPCIONISTA_WORKFLOW_ID>",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-N8N-API-KEY",
+              "value": "{{ $env.N8N_API_KEY }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "59f08ce8-6763-4e93-a048-7272d053bd48",
+      "name": "GET Recepcionista Template",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        800,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "url": "http://host.docker.internal:5678/api/v1/workflows/<TU_TEMPLATE_CALENDAR_OPS_WORKFLOW_ID>",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-N8N-API-KEY",
+              "value": "{{ $env.N8N_API_KEY }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9dc7bb73-406a-42a5-9029-773431c2a5a3",
+      "name": "GET CalendarOps Template",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1040,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $('Mapear Formulario').first().json;\nconst clinicName = data.clinic_name;\nconst clinicSlug = data.clinic_slug;\nconst clinicOdontologos = data.Odontologos || '';\nconst sheetsId = ($('Crear Sheet Dental').first().json || {}).spreadsheetId || '';\nconst calendarId = data.Calendar_ID || '';\n\nfunction replaceVal(code, key, newVal) {\n  const tag = key + \": '\";\n  const si = code.indexOf(tag);\n  if (si === -1) return code;\n  const vi = si + tag.length;\n  const ei = code.indexOf(\"'\", vi);\n  if (ei === -1) return code;\n  return code.substring(0, vi) + newVal + code.substring(ei);\n}\n\nfunction prepare(wf, newName) {\n  const c = {\n    name: newName,\n    nodes: JSON.parse(JSON.stringify(wf.nodes)),\n    connections: JSON.parse(JSON.stringify(wf.connections)),\n    settings: {\n      executionOrder: wf.settings.executionOrder,\n      timezone: wf.settings.timezone,\n      saveDataErrorExecution: wf.settings.saveDataErrorExecution,\n      saveDataSuccessExecution: wf.settings.saveDataSuccessExecution,\n      saveManualExecutions: wf.settings.saveManualExecutions\n    }\n  };\n  for (const node of c.nodes) {\n    if (node.name === 'Config Clinica' && node.parameters && node.parameters.jsCode) {\n      let code = node.parameters.jsCode;\n      code = replaceVal(code, 'clinic_name', clinicName);\n      code = replaceVal(code, 'whatsapp_instance', clinicSlug);\n      code = replaceVal(code, 'sheets_id', sheetsId);\n      code = replaceVal(code, 'calendar_id', calendarId);\n      code = code.replace(/const CLINIC_NAME = '[^']*';/, \"const CLINIC_NAME = '\" + clinicName + \"';\");\n      if (clinicOdontologos) code = code.replace(/(odontologos:\\s+b\\.Odontologos\\s+\\|\\|\\s+')[^']*(')/g, '$1' + clinicOdontologos + '$2');\n      node.parameters.jsCode = code;\n    }\n    if (node.name === 'Config Barberia' && node.parameters && node.parameters.jsCode) {\n      let code = node.parameters.jsCode;\n      code = code.replace(/const BARBER_NAME = '[^']*';/, \"const BARBER_NAME = '\" + clinicName + \"';\");\n      if (clinicOdontologos) code = code.replace(/(barberos:\\s+b\\.Barberos\\s+\\|\\|\\s+')[^']*(')/g, '$1' + clinicOdontologos + '$2');\n      node.parameters.jsCode = code;\n    }\n    if (node.name === 'Deduplicar Mensaje' && node.parameters && node.parameters.jsCode) {\n      let code = node.parameters.jsCode;\n      code = code.replace(/instanceName !== '[^']*'/, \"instanceName !== '\" + clinicSlug + \"'\");\n      node.parameters.jsCode = code;\n    }\n    if (node.name === 'Config Alertas' && node.parameters && node.parameters.fields && node.parameters.fields.values) {\n      for (const f of node.parameters.fields.values) {\n        if (f.name === 'whatsapp_instance') f.stringValue = clinicSlug;\n        if (f.name === 'clinic_name') f.stringValue = clinicName;\n      }\n    }\n    delete node.webhookId;\n  }\n  return c;\n}\n\nconst tAlertas  = $('GET Alertas Template').first().json;\nconst tRecord   = $('GET Recordatorios Template').first().json;\nconst tLimpieza = $('GET Limpieza Template').first().json;\nconst tAsist    = $('GET Asistencia Template').first().json;\nconst tRecep    = $('GET Recepcionista Template').first().json;\nconst tCalOps   = $('GET CalendarOps Template').first().json;\n\nconst pRecep = prepare(tRecep, clinicName + ' - RECEPCIONISTA WhatsApp');\nfor (const node of pRecep.nodes) {\n  if (node.type === 'n8n-nodes-base.webhook') {\n    if (!node.parameters) node.parameters = {};\n    node.parameters.path = clinicSlug;\n    delete node.webhookId;\n  }\n}\n\nreturn [{\n  json: {\n    clinic_name: clinicName,\n    clinic_slug: clinicSlug,\n    sheets_id: sheetsId,\n    p_alertas:       prepare(tAlertas,  clinicName + ' - ALERTAS DE ERROR'),\n    p_recordatorios: prepare(tRecord,   clinicName + ' - RECORDATORIOS AUTOM??TICOS'),\n    p_limpieza:      prepare(tLimpieza, clinicName + ' - LIMPIEZA Y CIERRE DE CITAS'),\n    p_asistencia:    prepare(tAsist,    clinicName + ' - RECORDATORIO ASISTENCIA'),\n    p_recepcionista: pRecep,\n    p_calendarOps:   prepare(tCalOps,   clinicName + ' - [Tool] Calendar Operations')\n  }\n}];"
+      },
+      "id": "91ee2b4a-5ca8-420c-ad7a-0eb311204460",
+      "name": "Preparar Todos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1280,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:5678/api/v1/workflows",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-N8N-API-KEY",
+              "value": "{{ $env.N8N_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Preparar Todos').first().json.p_alertas) }}",
+        "options": {}
+      },
+      "id": "6344ee33-2a9b-4f0c-8e40-23dfda5df8f2",
+      "name": "Crear Alertas",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1520,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://host.docker.internal:5678/api/v1/workflows/' + $('Crear Alertas').first().json.id + '/activate' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-N8N-API-KEY",
+              "value": "{{ $env.N8N_API_KEY }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4850238a-a16c-49d7-a549-9a47e8f73ea7",
+      "name": "Activar Alertas",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const prep = $('Preparar Todos').first().json;\nconst alertasId = $('Crear Alertas').first().json.id;\n\nconst result = {\n  clinic_name: prep.clinic_name,\n  clinic_slug: prep.clinic_slug,\n  sheets_id:   prep.sheets_id,\n  alertas_id:  alertasId,\n  p_recordatorios: Object.assign({}, prep.p_recordatorios, { settings: Object.assign({}, prep.p_recordatorios.settings, { errorWorkflow: alertasId }) }),\n  p_limpieza:      Object.assign({}, prep.p_limpieza,      { settings: Object.assign({}, prep.p_limpieza.settings,      { errorWorkflow: alertasId }) }),\n  p_asistencia:    Object.assign({}, prep.p_asistencia,    { settings: Object.assign({}, prep.p_asistencia.settings,    { errorWorkflow: alertasId }) }),\n  p_recepcionista: Object.assign({}, prep.p_recepcionista, { settings: Object.assign({}, prep.p_recepcionista.settings, { errorWorkflow: alertasId }) }),\n  p_calendarOps:   Object.assign({}, prep.p_calendarOps,   { settings: Object.assign({}, prep.p_calendarOps.settings,   { errorWorkflow: alertasId }) })\n};\n\nreturn [{ json: result }];"
+      },
+      "id": "39d7c242-9a00-4d5e-9d19-288fdfa0200c",
+      "name": "Inyectar AlertasID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2000,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:5678/api/v1/workflows",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-N8N-API-KEY",
+              "value": "{{ $env.N8N_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Inyectar AlertasID').first().json.p_recordatorios) }}",
+        "options": {}
+      },
+      "id": "7fbc4f69-0ea1-4963-aa6e-43824fcb08f8",
+      "name": "Crear Recordatorios",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2240,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:5678/api/v1/workflows",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-N8N-API-KEY",
+              "value": "{{ $env.N8N_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Inyectar AlertasID').first().json.p_limpieza) }}",
+        "options": {}
+      },
+      "id": "11ef7d34-5034-4811-b54c-9f6d3956eb69",
+      "name": "Crear Limpieza",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2480,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:5678/api/v1/workflows",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-N8N-API-KEY",
+              "value": "{{ $env.N8N_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Inyectar AlertasID').first().json.p_asistencia) }}",
+        "options": {}
+      },
+      "id": "788b645e-7164-443b-98ee-d83f94a0190b",
+      "name": "Crear Asistencia",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2720,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:5678/api/v1/workflows",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-N8N-API-KEY",
+              "value": "{{ $env.N8N_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Inyectar AlertasID').first().json.p_recepcionista) }}",
+        "options": {}
+      },
+      "id": "2da89c28-0156-4dc4-9209-34e93bd17411",
+      "name": "Crear Recepcionista",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2960,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:5678/api/v1/workflows",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-N8N-API-KEY",
+              "value": "{{ $env.N8N_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Inyectar AlertasID').first().json.p_calendarOps) }}",
+        "options": {}
+      },
+      "id": "b9f77c36-eb9e-496c-a9d0-39e06ba6ca6d",
+      "name": "Crear CalendarOps",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3200,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const recep = $('Crear Recepcionista').first().json;\nconst calOpsId = $('Crear CalendarOps').first().json.id;\nconst calOpsName = $('Inyectar AlertasID').first().json.p_calendarOps.name;\nconst TEMPLATE_CAL = '<TU_TEMPLATE_CALENDAR_OPS_WORKFLOW_ID>';\n\nfor (const node of recep.nodes) {\n  if (node.parameters && node.parameters.workflowId) {\n    if (node.parameters.workflowId.value === TEMPLATE_CAL) {\n      node.parameters.workflowId.value = calOpsId;\n      if (node.parameters.workflowId.cachedResultName !== undefined) {\n        node.parameters.workflowId.cachedResultName = calOpsName;\n      }\n    }\n  }\n}\n\nreturn [{\n  json: {\n    recep_id: recep.id,\n    put_body: {\n      name: recep.name,\n      nodes: recep.nodes,\n      connections: recep.connections,\n      settings: {\n        executionOrder: recep.settings.executionOrder,\n        timezone: recep.settings.timezone,\n        saveDataErrorExecution: recep.settings.saveDataErrorExecution,\n        saveDataSuccessExecution: recep.settings.saveDataSuccessExecution,\n        saveManualExecutions: recep.settings.saveManualExecutions,\n        errorWorkflow: recep.settings.errorWorkflow\n      }\n    }\n  }\n}];"
+      },
+      "id": "743e5a19-d61a-42ab-b43d-0ff161fd46a6",
+      "name": "Fix CalendarOps Ref",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3440,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ 'http://host.docker.internal:5678/api/v1/workflows/' + $('Fix CalendarOps Ref').first().json.recep_id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-N8N-API-KEY",
+              "value": "{{ $env.N8N_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Fix CalendarOps Ref').first().json.put_body) }}",
+        "options": {}
+      },
+      "id": "eff8912f-5820-44c7-afe4-6fee76a1f197",
+      "name": "PUT Recepcionista",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3680,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://host.docker.internal:5678/api/v1/workflows/' + $('Crear Recordatorios').first().json.id + '/activate' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-N8N-API-KEY",
+              "value": "{{ $env.N8N_API_KEY }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "70dad8d1-0692-4373-8e65-6b254870202e",
+      "name": "Activar Recordatorios",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3920,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://host.docker.internal:5678/api/v1/workflows/' + $('Crear Limpieza').first().json.id + '/activate' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-N8N-API-KEY",
+              "value": "{{ $env.N8N_API_KEY }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4dce06d2-f062-4363-b6de-985e06042912",
+      "name": "Activar Limpieza",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4160,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://host.docker.internal:5678/api/v1/workflows/' + $('Crear CalendarOps').first().json.id + '/activate' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-N8N-API-KEY",
+              "value": "{{ $env.N8N_API_KEY }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d18be8c6-458f-4411-b8fd-87579499f2fd",
+      "name": "Activar CalendarOps",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4400,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://host.docker.internal:5678/api/v1/workflows/' + $('Fix CalendarOps Ref').first().json.recep_id + '/activate' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-N8N-API-KEY",
+              "value": "{{ $env.N8N_API_KEY }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "627538b0-add2-4cd1-bcca-a9d44d94edf1",
+      "name": "Activar Recepcionista",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4640,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ 'http://host.docker.internal:5678/api/v1/workflows/' + $('Fix CalendarOps Ref').first().json.recep_id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-N8N-API-KEY",
+              "value": "{{ $env.N8N_API_KEY }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "37a0970d-3956-4b86-b508-19a72aef1357",
+      "name": "GET Recepcionista Final",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4880,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const formData = $('Mapear Formulario').first().json;\n\nconst clinicName = String(formData.clinic_name || formData.Nombre_Clinica || '').trim();\nconst rawSlug = String(formData.clinic_slug || clinicName || '').trim();\n\nconst clinicSlug = rawSlug\n  .toLowerCase()\n  .normalize('NFD')\n  .replace(/[\\u0300-\\u036f]/g, '')\n  .replace(/[^a-z0-9]+/g, '-')\n  .replace(/^-+|-+$/g, '');\n\nconst N8N_BASE = 'http://host.docker.internal:5678/webhook';\nconst webhookUrl = `${N8N_BASE}/${clinicSlug}`;\n\nreturn [{\n  json: {\n    clinic_name:           clinicName,\n    clinic_slug:           clinicSlug,\n    alertas_id:            $('Crear Alertas').first().json.id,\n    recordatorios_id:      $('Crear Recordatorios').first().json.id,\n    limpieza_id:           $('Crear Limpieza').first().json.id,\n    asistencia_id:         $('Crear Asistencia').first().json.id,\n    recepcionista_id:      $('Fix CalendarOps Ref').first().json.recep_id,\n    calendar_ops_id:       $('Crear CalendarOps').first().json.id,\n    sheets_id:             $('Preparar Todos').first().json.sheets_id,\n    recepcionista_webhook: webhookUrl\n  }\n}];"
+      },
+      "id": "cda81b97-4d48-4d8a-833d-5a3eb2fa9773",
+      "name": "Duplicar y Configurar Workflows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5120,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://host.docker.internal:8080/webhook/set/{{ $('Duplicar y Configurar Workflows').first().json.clinic_slug }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "<REDACTED_EVOLUTION_API_KEY>"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ webhook: { enabled: true, url: 'http://host.docker.internal:5678/webhook/' + $('Duplicar y Configurar Workflows').first().json.clinic_slug, webhook_by_events: false, events: ['MESSAGES_UPSERT'] } }) }}",
+        "options": {}
+      },
+      "id": "c397a5d8-eb30-41a2-b511-8dc663870ff2",
+      "name": "Configurar Webhook WA",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5360,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "<TU_DB_AGENTES_SHEET_ID>",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Hoja 1",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Nombre_Clinica": "={{ $('Mapear Formulario').first().json.Nombre_Clinica }}",
+            "Sheets_ID": "={{ $('Duplicar y Configurar Workflows').first().json.sheets_id }}",
+            "WhatsApp_Instancia": "={{ $('Duplicar y Configurar Workflows').first().json.clinic_slug }}",
+            "Status_Agente": "Activo",
+            "row_number": 0
+          },
+          "matchingColumns": [
+            "Nombre_Clinica"
+          ],
+          "schema": [
+            {
+              "id": "Nombre_Clinica",
+              "displayName": "Nombre_Clinica",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Nombre_Asistente_IA",
+              "displayName": "Nombre_Asistente_IA",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Direccion_Fisica",
+              "displayName": "Direccion_Fisica",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Horario_LunVie",
+              "displayName": "Horario_LunVie",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Horario_Sab",
+              "displayName": "Horario_Sab",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Horario_Dom",
+              "displayName": "Horario_Dom",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Servicios_y_Precios",
+              "displayName": "Servicios_y_Precios",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Email_Contacto",
+              "displayName": "Email_Contacto",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Telefono_Emergencias",
+              "displayName": "Telefono_Emergencias",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Exclusiones_Agendamiento",
+              "displayName": "Exclusiones_Agendamiento",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Anticipacion_Minima_Cita",
+              "displayName": "Anticipacion_Minima_Cita",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Politica_Descuentos",
+              "displayName": "Politica_Descuentos",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Status_Agente",
+              "displayName": "Status_Agente",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Fecha_Registro",
+              "displayName": "Fecha_Registro",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Calendar_ID",
+              "displayName": "Calendar_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Sheets_ID",
+              "displayName": "Sheets_ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "WhatsApp_Instancia",
+              "displayName": "WhatsApp_Instancia",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "WhatsApp_Oficial",
+              "displayName": "WhatsApp_Oficial",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Logo_URL",
+              "displayName": "Logo_URL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "f53d9410-225e-410c-8e9e-9cc9201e1b30",
+      "name": "Guardar IDs en DB",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        5600,
+        592
+      ],
+      "credentials": {
+        "googleApi": {
+          "id": "<TU_CREDENTIAL_ID>",
+          "name": "<TU_GOOGLE_SERVICE_ACCOUNT_CREDENTIAL_NAME>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://host.docker.internal:8080/message/sendText/<TU_EVOLUTION_INSTANCE_ADMIN>' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "<REDACTED_EVOLUTION_API_KEY>"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  number: '<TU_ADMIN_WHATSAPP_NUMBER>@s.whatsapp.net',\n  text: '*Setup automatico completado - DentaPlus AI*\\n\\n*Clinica:* ' + $('Duplicar y Configurar Workflows').first().json.clinic_name + '\\n\\n*Completado automaticamente:*\\n- Sheet de citas creado\\n- 6 workflows clonados y activos\\n- Instancia WhatsApp: ' + $('Duplicar y Configurar Workflows').first().json.clinic_slug + '\\n- Webhook configurado\\n- Calendar ID configurado\\n- DB Agentes actualizada\\n\\n*Pendiente manual:*\\n1. Escanear QR WhatsApp en Evolution API\\n2. Compartir Sheet con service account (editor)\\n3. Prueba completa del sistema'\n}) }}",
+        "options": {}
+      },
+      "id": "be9065a4-e1ce-45a0-8d4e-b8bac97e3634",
+      "name": "Notificar Admin Setup Completo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        5840,
+        592
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const name = $('Mapear Formulario').first().json.clinic_name;\nconst headers = ['ID','Event_ID_Google','Paciente_Nombre','Paciente_Telefono','Fecha_Cita','Hora_Cita','Tipo_Cita','Estado','Notas','Recordatorio_24h','Recordatorio_12h','Recordatorio_1h','Fecha_creacion'];\nreturn [{ json: { sheetTitle: name + ' - Control Citas DentaPlus', headers: headers } }];"
+      },
+      "id": "36253e6e-5f78-4690-9da5-f913e10a5551",
+      "name": "Preparar Crear Sheet",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1056,
+        592
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $('Crear Sheet Dental').first().json.spreadsheetId + ':batchUpdate' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const sid = $('Crear Sheet Dental').first().json.sheets[0].properties.sheetId; const cid = $('Crear Pestaña Pacientes').first().json.replies[0].addSheet.properties.sheetId; const er = { sheetId: sid, startRowIndex: 1, endRowIndex: 1000, startColumnIndex: 7, endColumnIndex: 8 }; const cr = (t, br, bg, bb, tr, tg, tb) => ({ addConditionalFormatRule: { rule: { ranges: [er], booleanRule: { condition: { type: 'TEXT_EQ', values: [{ userEnteredValue: t }] }, format: { backgroundColor: { red: br, green: bg, blue: bb }, textFormat: { foregroundColor: { red: tr, green: tg, blue: tb }, bold: true } } } }, index: 0 } }); return { requests: [ { updateSheetProperties: { properties: { sheetId: cid, index: 0 }, fields: 'index' } }, { updateSheetProperties: { properties: { sheetId: sid, index: 1 }, fields: 'index' } }, { updateSheetProperties: { properties: { sheetId: sid, gridProperties: { frozenRowCount: 1 } }, fields: 'gridProperties.frozenRowCount' } }, { repeatCell: { range: { sheetId: sid, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: 13 }, cell: { userEnteredFormat: { backgroundColor: { red: 0.149, green: 0.196, blue: 0.220 }, textFormat: { foregroundColor: { red: 1, green: 1, blue: 1 }, bold: true, fontSize: 10 }, horizontalAlignment: 'CENTER', verticalAlignment: 'MIDDLE' } }, fields: 'userEnteredFormat(backgroundColor,textFormat,horizontalAlignment,verticalAlignment)' } }, { setDataValidation: { range: er, rule: { condition: { type: 'ONE_OF_LIST', values: [ { userEnteredValue: \"Pendiente\" }, { userEnteredValue: \"Confirmada\" }, { userEnteredValue: \"Recordatorio Enviado\" }, { userEnteredValue: \"Posible No Asistencia\" }, { userEnteredValue: \"No Asisti??\" }, { userEnteredValue: \"Completada\" }, { userEnteredValue: \"Cancelada\" }, { userEnteredValue: \"Modificada\" } ] }, inputMessage: 'Selecciona el estado de la cita', strict: true, showCustomUi: true } } }, { addProtectedRange: { protectedRange: { range: { sheetId: sid, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: 13 }, description: 'Encabezados - no modificar', warningOnly: false } } }, { addProtectedRange: { protectedRange: { range: { sheetId: sid, startRowIndex: 1, endRowIndex: 1000, startColumnIndex: 0, endColumnIndex: 7 }, description: 'Columnas de sistema - no modificar', warningOnly: false } } }, { addProtectedRange: { protectedRange: { range: { sheetId: sid, startRowIndex: 1, endRowIndex: 1000, startColumnIndex: 9, endColumnIndex: 13 }, description: 'Columnas de sistema - no modificar', warningOnly: false } } }, cr(\"Pendiente\", 1.0, 0.757, 0.027, 0.2, 0.2, 0.2), cr(\"Confirmada\", 0.4, 0.733, 0.416, 0.1, 0.1, 0.1), cr(\"Recordatorio Enviado\", 0.216, 0.278, 0.31, 1.0, 1.0, 1.0), cr(\"Posible No Asistencia\", 0.0, 0.537, 0.482, 1.0, 1.0, 1.0), cr(\"No Asisti??\", 0.898, 0.224, 0.208, 1.0, 1.0, 1.0), cr(\"Completada\", 0.0, 0.737, 0.831, 0.1, 0.1, 0.1), cr(\"Cancelada\", 0.773, 0.157, 0.157, 1.0, 1.0, 1.0), cr(\"Modificada\", 0.733, 0.576, 0.855, 0.2, 0.1, 0.3) ] }; })()) }}",
+        "options": {}
+      },
+      "id": "af8a97a2-6565-4bf8-87cb-7bda937d53ec",
+      "name": "Configurar Sheet Citas",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -288,
+        832
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "<TU_CREDENTIAL_ID>",
+          "name": "<TU_GOOGLE_SHEETS_OAUTH2_CREDENTIAL_NAME>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "<TU_EMAIL_ADMIN>",
+        "toEmail": "<TU_EMAIL_ADMIN>",
+        "subject": "={{ \"Nuevo cliente DentaPlus: \" + $('Mapear Formulario').first().json.clinic_name }}",
+        "html": "=<h2>Nuevo cliente registrado - DentaPlus AI</h2>\n<p>\n  <b>Clínica:</b> {{ $('Mapear Formulario').first().json.clinic_name }}<br>\n  <b>Asistente IA:</b> {{ $('Mapear Formulario').first().json.Nombre_Asistente_IA }}<br>\n  <b>Email:</b> {{ $('Mapear Formulario').first().json.Email_Contacto }}<br>\n  <b>WhatsApp Oficial:</b> {{ $('Mapear Formulario').first().json.WhatsApp_Oficial }}<br>\n  <b>Teléfono Emergencias:</b> {{ $('Mapear Formulario').first().json.Telefono_Emergencias }}<br>\n  <b>Calendar ID:</b> {{ $('Mapear Formulario').first().json.Calendar_ID }}<br>\n  <b>Odontólogos:</b> {{ $('Mapear Formulario').first().json.Odontologos || 'No especificado' }}<br>\n  <b>Fecha de Registro:</b> {{ $('Mapear Formulario').first().json.Fecha_Registro }}\n</p>\n<p><i>El sistema está creando automáticamente su Google Sheet y clonando sus 6 workflows en n8n...</i></p>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        -880,
+        352
+      ],
+      "id": "dc5a9a91-0184-4b98-ac34-14d30e21151e",
+      "name": "Notificar Admin1",
+      "credentials": {
+        "smtp": {
+          "id": "<TU_CREDENTIAL_ID>",
+          "name": "<TU_SMTP_CREDENTIAL_NAME>"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $('Crear Sheet Dental').first().json.spreadsheetId + '/values/Citas!A1:append?valueInputOption=RAW' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ values: [[\"ID\", \"Event_ID_Google\", \"Paciente_Nombre\", \"Paciente_Telefono\", \"Fecha_Cita\", \"Hora_Cita\", \"Tipo_Cita\", \"Estado\", \"Notas\", \"Recordatorio_24h\", \"Recordatorio_12h\", \"Recordatorio_1h\", \"Fecha_creacion\"]] }) }}",
+        "options": {}
+      },
+      "id": "d4ebd3d3-fee1-444b-a8d2-6bb33d097c56",
+      "name": "Añadir Headers Citas",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -672,
+        592
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "<TU_CREDENTIAL_ID>",
+          "name": "<TU_GOOGLE_SHEETS_OAUTH2_CREDENTIAL_NAME>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $('Crear Sheet Dental').first().json.spreadsheetId + ':batchUpdate' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ requests: [{ addSheet: { properties: { title: 'Pacientes' } } }] }) }}",
+        "options": {}
+      },
+      "id": "f1b9e4c3-5cc8-4c63-941d-ec3c4bd043c9",
+      "name": "Crear Pestaña Pacientes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -768,
+        832
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "<TU_CREDENTIAL_ID>",
+          "name": "<TU_GOOGLE_SHEETS_OAUTH2_CREDENTIAL_NAME>"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://sheets.googleapis.com/v4/spreadsheets/' + $('Crear Sheet Dental').first().json.spreadsheetId + '/values/Pacientes!A1:append?valueInputOption=RAW' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ values: [[\"ID\", \"Nombre\", \"Telefono\", \"Email\", \"Fecha_nacimiento\", \"Notas\", \"Fecha_registro\"]] }) }}",
+        "options": {}
+      },
+      "id": "5a1c561b-bed5-4e0d-bebe-8d3ae0361ece",
+      "name": "Añadir Headers Pacientes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -528,
+        832
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "<TU_CREDENTIAL_ID>",
+          "name": "<TU_GOOGLE_SHEETS_OAUTH2_CREDENTIAL_NAME>"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Nueva Respuesta Formulario": {
+      "main": [
+        [
+          {
+            "node": "Mapear Formulario",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mapear Formulario": {
+      "main": [
+        [
+          {
+            "node": "Agregar a DB Agentes Dental",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Confirmar al Cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agregar a DB Agentes Dental": {
+      "main": [
+        [
+          {
+            "node": "Preparar Crear Sheet",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Notificar Admin1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compartir Sheet con Dental": {
+      "main": [
+        [
+          {
+            "node": "Crear Instancia WA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Crear Instancia WA": {
+      "main": [
+        [
+          {
+            "node": "GET Alertas Template",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET Alertas Template": {
+      "main": [
+        [
+          {
+            "node": "GET Recordatorios Template",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET Recordatorios Template": {
+      "main": [
+        [
+          {
+            "node": "GET Limpieza Template",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET Limpieza Template": {
+      "main": [
+        [
+          {
+            "node": "GET Asistencia Template",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET Asistencia Template": {
+      "main": [
+        [
+          {
+            "node": "GET Recepcionista Template",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET Recepcionista Template": {
+      "main": [
+        [
+          {
+            "node": "GET CalendarOps Template",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET CalendarOps Template": {
+      "main": [
+        [
+          {
+            "node": "Preparar Todos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Todos": {
+      "main": [
+        [
+          {
+            "node": "Crear Alertas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Crear Alertas": {
+      "main": [
+        [
+          {
+            "node": "Activar Alertas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Activar Alertas": {
+      "main": [
+        [
+          {
+            "node": "Inyectar AlertasID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inyectar AlertasID": {
+      "main": [
+        [
+          {
+            "node": "Crear Recordatorios",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Crear Recordatorios": {
+      "main": [
+        [
+          {
+            "node": "Crear Limpieza",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Crear Limpieza": {
+      "main": [
+        [
+          {
+            "node": "Crear Asistencia",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Crear Asistencia": {
+      "main": [
+        [
+          {
+            "node": "Crear Recepcionista",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Crear Recepcionista": {
+      "main": [
+        [
+          {
+            "node": "Crear CalendarOps",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Crear CalendarOps": {
+      "main": [
+        [
+          {
+            "node": "Fix CalendarOps Ref",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fix CalendarOps Ref": {
+      "main": [
+        [
+          {
+            "node": "PUT Recepcionista",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PUT Recepcionista": {
+      "main": [
+        [
+          {
+            "node": "Activar Recordatorios",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Activar Recordatorios": {
+      "main": [
+        [
+          {
+            "node": "Activar Limpieza",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Activar Limpieza": {
+      "main": [
+        [
+          {
+            "node": "Activar CalendarOps",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Activar CalendarOps": {
+      "main": [
+        [
+          {
+            "node": "Activar Recepcionista",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Activar Recepcionista": {
+      "main": [
+        [
+          {
+            "node": "GET Recepcionista Final",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET Recepcionista Final": {
+      "main": [
+        [
+          {
+            "node": "Duplicar y Configurar Workflows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Duplicar y Configurar Workflows": {
+      "main": [
+        [
+          {
+            "node": "Configurar Webhook WA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configurar Webhook WA": {
+      "main": [
+        [
+          {
+            "node": "Guardar IDs en DB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar IDs en DB": {
+      "main": [
+        [
+          {
+            "node": "Notificar Admin Setup Completo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Crear Sheet": {
+      "main": [
+        [
+          {
+            "node": "Crear Sheet Dental",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Crear Sheet Dental": {
+      "main": [
+        [
+          {
+            "node": "Añadir Headers Citas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configurar Sheet Citas": {
+      "main": [
+        [
+          {
+            "node": "Compartir Sheet con Dental",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Añadir Headers Citas": {
+      "main": [
+        [
+          {
+            "node": "Crear Pestaña Pacientes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Crear Pestaña Pacientes": {
+      "main": [
+        [
+          {
+            "node": "Añadir Headers Pacientes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Añadir Headers Pacientes": {
+      "main": [
+        [
+          {
+            "node": "Configurar Sheet Citas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Bogota",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "errorWorkflow": "TU_ERROR_WORKFLOW_ID",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "meta": {},
+  "pinData": {},
+  "tags": [
+    {
+      "name": "Ops Agencia"
+    }
+  ]
+}
