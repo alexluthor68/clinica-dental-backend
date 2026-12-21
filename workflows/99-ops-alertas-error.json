@@ -149,6 +149,48 @@
       ],
       "id": "a1543dd7-2111-4b89-ba38-a9683ba52ca3",
       "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-gate-node",
+              "leftValue": "={{ $json.execution?.lastNodeExecuted || $json.errorInfo?.primaryError?.nodeName || '' }}",
+              "rightValue": "Preparar Body POST",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "cond-gate-msg",
+              "leftValue": "={{ String($json.execution?.error?.message || $json.error?.message || $json.errorInfo?.primaryError?.message || '') + ' ' + String($json.execution?.error?.description || $json.errorInfo?.primaryError?.description || '') }}",
+              "rightValue": "no atiende domingos ni festivos|no se cre[o?] el evento",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f4a1c2d3-0000-4000-8000-000000000099",
+      "name": "Omitir Gate Dia No Habil",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        448,
+        304
+      ]
     }
   ],
   "connections": {
@@ -187,6 +229,18 @@
     },
     "Filtrar Errores Transitorios": {
       "main": [
+        [
+          {
+            "node": "Omitir Gate Dia No Habil",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Omitir Gate Dia No Habil": {
+      "main": [
+        [],
         [
           {
             "node": "HTTP Request",
