@@ -197,7 +197,17 @@
           "value": "={{ $('Config Clinica').first().json.sheets_tab_name }}",
           "mode": "name"
         },
-        "options": {}
+        "options": {
+          "returnFirstMatch": true
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "ID",
+              "lookupValue": "={{ $('Esperar Hasta Recordatorio').item.json.ID }}"
+            }
+          ]
+        }
       },
       "id": "d5994163-279e-4cf6-845e-ef72853a05c7",
       "name": "Leer Estado Actual",
@@ -278,8 +288,7 @@
           "mappingMode": "defineBelow",
           "value": {
             "ID": "={{ $json.ID }}",
-            "Estado": "Posible No Asistencia",
-            "row_number": "={{ $json.row_number }}"
+            "Estado": "Posible No Asistencia"
           },
           "matchingColumns": [
             "ID"
@@ -302,16 +311,6 @@
               "display": true,
               "type": "string",
               "canBeUsedToMatch": false
-            },
-            {
-              "id": "row_number",
-              "displayName": "row_number",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "type": "number",
-              "canBeUsedToMatch": true,
-              "readOnly": true
             }
           ],
           "attemptToConvertTypes": false,
