@@ -7,6 +7,7 @@ Repositorio del backend y flujos de automatización para **Clínica DentaPlus**,
 - `src/`: API backend en Node.js (configuración, controladores, rutas y servicios para Evolution API, Google Sheets y n8n).
 - `workflows/`: Plantillas sanitizadas de los workflows de **n8n** en formato JSON (`kebab-case`).
 - `docs/`: Documentación técnica detallada de cada workflow (arquitectura, nodos, parámetros, variables y pruebas).
+- `landing/`: Landing page local en React + TypeScript + Tailwind CSS + Vite (sin Lovable), con Modo Demo Local y conexión a webhook n8n. Ver [README de landing](landing/README.md).
 
 ## Documentación y Workflows
 
