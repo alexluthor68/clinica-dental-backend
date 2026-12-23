@@ -35,21 +35,23 @@ export default function App() {
 
   return (
     <div className="min-h-screen">
-      <Navbar demoMode={demoMode} />
-      <DemoBanner demoMode={demoMode} onToggleDemo={setDemoMode} onOpenSimulator={() => setSimulatorOpen(true)} />
-      <main>
-        <Hero onOpenSimulator={() => setSimulatorOpen(true)} />
-        <ServicesSection />
-        <PricingSection onSelectPlan={onSelectPlan} />
-        <BookingForm
-          demoMode={demoMode}
-          selectedPlan={selectedPlan}
-          refreshKey={refreshKey}
-          onOpenSimulator={() => setSimulatorOpen(true)}
-          onBooked={onBooked}
-        />
-      </main>
-      <Footer />
+      <div className={simulatorOpen ? 'lg:pr-[380px] transition-[padding] duration-200' : 'transition-[padding] duration-200'}>
+        <Navbar demoMode={demoMode} />
+        <DemoBanner demoMode={demoMode} onToggleDemo={setDemoMode} onOpenSimulator={() => setSimulatorOpen(true)} />
+        <main>
+          <Hero onOpenSimulator={() => setSimulatorOpen(true)} />
+          <ServicesSection />
+          <PricingSection onSelectPlan={onSelectPlan} />
+          <BookingForm
+            demoMode={demoMode}
+            selectedPlan={selectedPlan}
+            refreshKey={refreshKey}
+            onOpenSimulator={() => setSimulatorOpen(true)}
+            onBooked={onBooked}
+          />
+        </main>
+        <Footer />
+      </div>
       <DemoSimulatorDrawer
         open={simulatorOpen}
         demoMode={demoMode}

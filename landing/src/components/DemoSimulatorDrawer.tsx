@@ -138,8 +138,13 @@ export function DemoSimulatorDrawer({ open, demoMode, onClose, onBooked }: Props
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Simulador de WhatsApp">
-      <div className="flex h-full w-full max-w-md flex-col bg-[#ECE5DD] shadow-2xl">
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-sm lg:inset-y-0 lg:left-auto lg:right-0 lg:w-[380px] lg:bg-transparent lg:backdrop-blur-none"
+      role="dialog"
+      aria-modal={false}
+      aria-label="Simulador de WhatsApp"
+    >
+      <div className="flex h-full w-full max-w-md flex-col bg-[#ECE5DD] shadow-2xl lg:max-w-none lg:w-[380px] lg:border-l lg:border-slate-200">
         <div className="flex items-center justify-between bg-[#075E54] px-4 py-3 text-white">
           <div className="flex items-center gap-3">
             <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/20 font-bold">D</span>

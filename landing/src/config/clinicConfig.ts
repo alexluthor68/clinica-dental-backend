@@ -114,9 +114,9 @@ export const defaultClinicConfig: ClinicConfig = {
   brandName: 'DentaPlus',
   nicheLabel: 'Clínica dental',
   tagline: 'Agenda inteligente que llena tu consultorio, no tu WhatsApp.',
-  city: 'Sogamoso, Boyacá',
-  address: 'Calle 12 # 10-25, Sogamoso',
-  whatsappNumber: '573001234567',
+  city: 'Piedecuesta, Santander',
+  address: 'Clínica Demo, Centro',
+  whatsappNumber: '573138084360',
   email: 'contacto@dentaplus.co',
   theme: {
     primaryColor: '#0F766E',
