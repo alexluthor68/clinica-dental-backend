@@ -19,3 +19,4 @@ _tmp_*
 # Editores / OS
 .DS_Store
 Thumbs.db
+*.tsbuildinfo
