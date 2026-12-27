@@ -42,6 +42,7 @@ export interface WebhookConfig {
   n8nBookingUrl: string
   requestTimeoutMs: number
   sourceTag: string
+  token: string
 }
 
 export interface ThemeConfig {
@@ -61,6 +62,7 @@ export interface ClinicConfig {
   address: string
   whatsappNumber: string
   email: string
+  sheetsId: string
   theme: ThemeConfig
   webhook: WebhookConfig
   services: ServiceItem[]
@@ -118,6 +120,7 @@ export const defaultClinicConfig: ClinicConfig = {
   address: 'Clínica Demo, Centro',
   whatsappNumber: '573138084360',
   email: 'contacto@dentaplus.co',
+  sheetsId: '',
   theme: {
     primaryColor: '#0F766E',
     secondaryColor: '#134E4A',
@@ -130,6 +133,7 @@ export const defaultClinicConfig: ClinicConfig = {
     n8nBookingUrl: '',
     requestTimeoutMs: 12000,
     sourceTag: 'landing-dentaplus',
+    token: '',
   },
   services: [
     { name: 'Valoración general', description: 'Diagnóstico inicial y plan de tratamiento.', durationMin: 30, priceFrom: '$60.000' },
@@ -177,6 +181,7 @@ export const healthyTeethConfig: ClinicConfig = {
     n8nBookingUrl: '',
     requestTimeoutMs: 12000,
     sourceTag: 'landing-healthyteeth',
+    token: '',
   },
   services: [
     { name: 'Valoración infantil', description: 'Primera visita amigable para niños.', durationMin: 30, priceFrom: '$55.000' },
@@ -213,6 +218,7 @@ export const barberVipConfig: ClinicConfig = {
     n8nBookingUrl: '',
     requestTimeoutMs: 12000,
     sourceTag: 'landing-barbervip',
+    token: '',
   },
   services: [
     { name: 'Corte clásico', description: 'Corte + acabado con navaja.', durationMin: 30, priceFrom: '$35.000' },
@@ -249,22 +255,43 @@ export function resolvePresetKey(value: string | undefined): PresetKey {
   return 'dentaplus'
 }
 
+export type BookingMode = 'demo' | 'webhook'
+
+export function getBookingMode(): BookingMode {
+  const mode = (import.meta.env.VITE_BOOKING_MODE ?? '').trim().toLowerCase()
+  if (mode === 'webhook' || mode === 'real') return 'webhook'
+  if (mode === 'demo') return 'demo'
+  const legacy = (import.meta.env.VITE_DEMO_MODE ?? '').trim().toLowerCase()
+  if (legacy === 'false' || legacy === '0' || legacy === 'no') return 'webhook'
+  return 'demo'
+}
+
 export function getActiveConfig(): ClinicConfig {
   const preset = PRESETS[resolvePresetKey(import.meta.env.VITE_CLINIC_PRESET)]
-  const envWebhook = (import.meta.env.VITE_N8N_WEBHOOK_URL || '').trim()
-  const webhookUrl = envWebhook || preset.webhook.n8nBookingUrl
+  const env = import.meta.env
+  const webhookUrl = (env.VITE_BOOKING_WEBHOOK_URL || env.VITE_N8N_WEBHOOK_URL || '').trim() || preset.webhook.n8nBookingUrl
+  const token = (env.VITE_BOOKING_WEBHOOK_TOKEN || '').trim()
+  const sheetsId = (env.VITE_BOOKING_SHEETS_ID || '').trim() || preset.sheetsId
+  const timeout = Number(env.VITE_BOOKING_TIMEOUT_MS)
   return {
     ...preset,
-    webhook: { ...preset.webhook, n8nBookingUrl: webhookUrl },
+    sheetsId,
+    webhook: {
+      ...preset.webhook,
+      n8nBookingUrl: webhookUrl,
+      token,
+      requestTimeoutMs: Number.isFinite(timeout) && timeout > 0 ? timeout : preset.webhook.requestTimeoutMs,
+    },
   }
 }
 
+export function isWebhookConfigured(config: ClinicConfig): boolean {
+  return Boolean(config.webhook.n8nBookingUrl.trim())
+}
+
 export function isDemoMode(config: ClinicConfig): boolean {
-  const raw = (import.meta.env.VITE_DEMO_MODE ?? '').trim().toLowerCase()
-  if (raw === 'true' || raw === '1' || raw === 'yes') return true
-  if (raw === 'false' || raw === '0' || raw === 'no') return false
-  // default: demo when no webhook configured
-  return !config.webhook.n8nBookingUrl
+  if (getBookingMode() === 'demo') return true
+  return !isWebhookConfigured(config)
 }
 
 export function formatCop(value: number): string {

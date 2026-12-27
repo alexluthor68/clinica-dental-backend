@@ -1,10 +1,11 @@
 interface Props {
   demoMode: boolean
+  webhookConfigured: boolean
   onToggleDemo: (value: boolean) => void
   onOpenSimulator: () => void
 }
 
-export function DemoBanner({ demoMode, onToggleDemo, onOpenSimulator }: Props) {
+export function DemoBanner({ demoMode, webhookConfigured, onToggleDemo, onOpenSimulator }: Props) {
   return (
     <section className="border-y border-amber-200/70 bg-amber-50/80">
       <div className="container-shell flex flex-col gap-4 py-4 lg:flex-row lg:items-center lg:justify-between">
@@ -17,7 +18,7 @@ export function DemoBanner({ demoMode, onToggleDemo, onOpenSimulator }: Props) {
             <p className="text-xs text-amber-900/80">
               {demoMode
                 ? 'Todo funciona sin n8n ni internet: la agenda se simula en tu navegador (localStorage). Cambia al webhook real cuando conectes n8n.'
-                : 'Las reservas se envían por POST JSON a tu webhook de n8n con timeout e Idempotency-Key.'}
+                : 'Las reservas se envían por POST JSON a tu webhook de n8n (canal: "web") con timeout e Idempotency-Key.'}
             </p>
           </div>
         </div>
@@ -38,13 +39,20 @@ export function DemoBanner({ demoMode, onToggleDemo, onOpenSimulator }: Props) {
             <button
               type="button"
               onClick={() => onToggleDemo(false)}
-              className={`rounded-lg px-3 py-1.5 transition ${!demoMode ? 'text-white' : 'text-amber-900 hover:bg-amber-50'}`}
+              disabled={!webhookConfigured}
+              title={webhookConfigured ? undefined : 'Configura VITE_BOOKING_WEBHOOK_URL y VITE_BOOKING_MODE=webhook para habilitar el envío real'}
+              className={`rounded-lg px-3 py-1.5 transition ${!demoMode ? 'text-white' : 'text-amber-900 hover:bg-amber-50'} disabled:cursor-not-allowed disabled:opacity-45`}
               style={!demoMode ? { background: 'var(--color-primary)' } : undefined}
               aria-pressed={!demoMode}
             >
               Webhook n8n Real
             </button>
           </div>
+          {!webhookConfigured && (
+            <p className="w-full text-[11px] text-amber-900/75">
+              Webhook no configurado: las reservas siempre usan el simulador local.
+            </p>
+          )}
         </div>
       </div>
     </section>

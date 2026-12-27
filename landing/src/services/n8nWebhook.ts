@@ -1,5 +1,5 @@
 import type { ClinicConfig } from '../config/clinicConfig'
-import type { BookingRequest, BookingResult } from './types'
+import type { BookingAction, BookingRequest, BookingResult, BookingStatus } from './types'
 import { processDemoBooking } from './demoBookingEngine'
 
 export interface SubmitOptions {
@@ -8,52 +8,107 @@ export interface SubmitOptions {
   signal?: AbortSignal
 }
 
-function buildPayload(req: BookingRequest, config: ClinicConfig) {
+function normalizePhone(phone: string): string {
+  const digits = phone.replace(/\D/g, '')
+  if (digits.length === 10 && !digits.startsWith('57')) return `57${digits}`
+  return digits
+}
+
+function buildPayload(req: BookingRequest, config: ClinicConfig, idempotencyKey: string) {
   return {
-    source: req.source || config.webhook.sourceTag,
-    clinic: {
-      brandName: config.brandName,
-      presetKey: config.presetKey,
-      timezone: config.schedule.timezone,
-    },
+    sheets_id: config.sheetsId,
+    canal: 'web',
+    patient_name: req.patientName.trim(),
+    patient_phone: normalizePhone(req.patientPhone),
+    patient_email: (req.patientEmail || '').trim(),
+    fecha_nacimiento: (req.fechaNacimiento || '').trim(),
+    service: req.service,
+    appointment_date: req.preferredDate,
+    appointment_time: req.preferredTime,
+    status: 'Confirmada',
+    notes: req.professional || 'Sin preferencia',
+    google_event_id: (req.googleEventId || '').trim(),
+    observaciones: (req.notes || '').trim(),
     action: req.action,
-    patient: {
-      name: req.patientName,
-      phone: req.patientPhone,
-    },
-    appointment: {
-      service: req.service,
-      date: req.preferredDate,
-      time: req.preferredTime,
-      professional: req.professional,
-      notes: req.notes || '',
-      rescheduleFromFolio: req.rescheduleFromFolio || '',
-    },
-    meta: {
-      sentAt: new Date().toISOString(),
-      userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown',
-      demo: false,
-    },
+    idempotency_key: idempotencyKey,
+    source: req.source || config.webhook.sourceTag,
+  }
+}
+
+function normalizeResponse(raw: unknown, action: BookingAction): BookingResult {
+  if (!raw || typeof raw !== 'object') {
+    return {
+      ok: true,
+      action,
+      status: 'confirmed',
+      message: typeof raw === 'string' && raw.trim() ? raw.trim() : 'Solicitud enviada al webhook de n8n.',
+    }
+  }
+
+  const obj = raw as Record<string, unknown>
+  const folio =
+    (typeof obj.folio === 'string' && obj.folio.trim()) ||
+    (typeof obj.cita_id === 'string' && obj.cita_id.trim()) ||
+    (typeof obj.id === 'string' && obj.id.trim()) ||
+    undefined
+  const rawStatus = String(obj.status ?? '').toLowerCase().trim()
+  const confirmed = obj.ok === true || obj.success === true || rawStatus === 'ok' || rawStatus === 'confirmed'
+  const conflict =
+    !confirmed && (obj.conflict === true || rawStatus === 'conflict' || rawStatus === 'slot_taken' || rawStatus === 'occupied')
+  const blocked =
+    !confirmed &&
+    (obj.blocked === true || rawStatus === 'blocked' || rawStatus === 'closed_date' || rawStatus === 'invalid' || rawStatus === 'rejected')
+  const status: BookingStatus = confirmed ? 'confirmed' : conflict ? 'conflict' : blocked ? 'blocked' : 'error'
+
+  const detail = (typeof obj.message === 'string' && obj.message.trim()) || (typeof obj.reply === 'string' && obj.reply.trim()) || ''
+  let message: string
+  if (status === 'confirmed') {
+    message = detail || (folio ? `Cita confirmada. Folio ${folio}.` : 'Solicitud recibida correctamente por n8n.')
+    if (folio && !message.includes(folio)) message = `${message} Folio: ${folio}.`
+  } else if (status === 'conflict') {
+    message = detail || `El horario o la cita ya se encuentra registrado${folio ? ` (folio ${folio})` : ''}. Elige otro horario o verifica tu reserva e inténtalo de nuevo.`
+  } else if (status === 'blocked') {
+    message = detail || 'La reserva fue bloqueada por validación (fecha no hábil, domingo/festivo o datos incompletos). Revisa los datos e inténtalo de nuevo.'
+  } else {
+    message = detail || 'El webhook respondió sin una confirmación clara. Revisa la configuración del flujo e inténtalo de nuevo.'
+  }
+
+  return {
+    ok: status === 'confirmed',
+    action,
+    folio,
+    status,
+    message,
+    suggestedDates: Array.isArray(obj.suggestedDates)
+      ? (obj.suggestedDates.filter((x): x is string => typeof x === 'string') as string[])
+      : undefined,
+    appointment: obj.appointment && typeof obj.appointment === 'object' ? (obj.appointment as BookingResult['appointment']) : undefined,
+    errorCode: status === 'confirmed' ? undefined : status.toUpperCase(),
   }
 }
 
 export async function submitBooking(req: BookingRequest, opts: SubmitOptions): Promise<BookingResult> {
-  if (opts.demoMode) {
-    return processDemoBooking(req, opts.config)
+  const url = opts.config.webhook.n8nBookingUrl.trim()
+
+  if (opts.demoMode || !url) {
+    const res = await processDemoBooking(req, opts.config)
+    if (opts.demoMode) return res
+    return { ...res, message: `Webhook no configurado: se aplicó el fallback al Modo Demo Local. ${res.message}` }
   }
 
-  const url = opts.config.webhook.n8nBookingUrl
-  if (!url) {
+  if (req.action !== 'create') {
     return {
       ok: false,
       action: req.action,
-      errorCode: 'NO_WEBHOOK',
-      message: 'No hay webhook de n8n configurado. Activa el Modo Demo o define VITE_N8N_WEBHOOK_URL.',
+      status: 'blocked',
+      errorCode: 'ACTION_BLOCKED',
+      message: 'El webhook n8n solo admite reservas nuevas. Para cancelar o reagendar usa el Modo Demo Local o contáctanos por WhatsApp.',
     }
   }
 
   const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), opts.config.webhook.requestTimeoutMs || 12000)
+  const timeoutMs = opts.config.webhook.requestTimeoutMs || 12000
+  const timeout = setTimeout(() => controller.abort(), timeoutMs)
   const onAbort = () => controller.abort()
   if (opts.signal) {
     if (opts.signal.aborted) controller.abort()
@@ -65,14 +120,18 @@ export async function submitBooking(req: BookingRequest, opts: SubmitOptions): P
       ? crypto.randomUUID()
       : `idemp-${Date.now()}-${Math.random().toString(16).slice(2)}`
 
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      'Idempotency-Key': idempotencyKey,
+    }
+    const token = opts.config.webhook.token.trim()
+    if (token) headers['x-webhook-token'] = token
+
     const res = await fetch(url, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-        'Idempotency-Key': idempotencyKey,
-      },
-      body: JSON.stringify(buildPayload(req, opts.config)),
+      headers,
+      body: JSON.stringify(buildPayload(req, opts.config, idempotencyKey)),
       signal: controller.signal,
     })
 
@@ -87,44 +146,26 @@ export async function submitBooking(req: BookingRequest, opts: SubmitOptions): P
           : typeof data === 'string'
             ? data.slice(0, 180)
             : '') || `HTTP ${res.status}`
+      const status: BookingStatus = res.status === 409 ? 'conflict' : res.status === 403 || res.status === 400 ? 'blocked' : 'error'
       return {
         ok: false,
         action: req.action,
+        status,
         errorCode: `HTTP_${res.status}`,
-        message: `El webhook respondió con error (${res.status}). ${detail}. Puedes reintentar.`,
+        message: `El webhook respondió con error (${res.status}). ${detail}. ${status === 'conflict' ? 'Elige otro horario e inténtalo de nuevo.' : 'Puedes reintentar.'}`,
       }
     }
 
-    if (data && typeof data === 'object') {
-      const obj = data as Record<string, unknown>
-      const ok = obj.ok === true || obj.success === true || obj.status === 'ok' || obj.status === 'confirmed'
-      const message =
-        (typeof obj.message === 'string' && obj.message) ||
-        (typeof obj.reply === 'string' && obj.reply) ||
-        (ok ? 'Solicitud recibida correctamente por n8n.' : 'El webhook respondió, pero sin confirmación clara.')
-      return {
-        ok,
-        action: req.action,
-        folio: typeof obj.folio === 'string' ? obj.folio : typeof obj.id === 'string' ? obj.id : undefined,
-        message,
-        suggestedDates: Array.isArray(obj.suggestedDates) ? (obj.suggestedDates.filter((x) => typeof x === 'string') as string[]) : undefined,
-        appointment: obj.appointment && typeof obj.appointment === 'object' ? (obj.appointment as BookingResult['appointment']) : undefined,
-      }
-    }
-
-    return {
-      ok: true,
-      action: req.action,
-      message: typeof data === 'string' && data.trim() ? data.trim() : 'Solicitud enviada al webhook de n8n.',
-    }
+    return normalizeResponse(data, req.action)
   } catch (err) {
     const isAbort = err instanceof DOMException && err.name === 'AbortError'
     return {
       ok: false,
       action: req.action,
+      status: 'error',
       errorCode: isAbort ? 'TIMEOUT' : 'NETWORK_ERROR',
       message: isAbort
-        ? `La solicitud tardó más de ${(opts.config.webhook.requestTimeoutMs || 12000) / 1000}s. Verifica tu conexión o el webhook e intenta de nuevo.`
+        ? `La solicitud tardó más de ${timeoutMs / 1000}s. Verifica tu conexión o el webhook e intenta de nuevo.`
         : 'No se pudo conectar con el webhook. Revisa la URL, CORS/HTTPS o tu conexión e intenta de nuevo.',
     }
   } finally {

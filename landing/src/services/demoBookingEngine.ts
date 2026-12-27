@@ -160,6 +160,7 @@ export async function processDemoBooking(req: BookingRequest, config: ClinicConf
         ok: false,
         action: 'create',
         errorCode: 'CLOSED_DATE',
+        status: 'blocked',
         message: `No atendemos en la fecha seleccionada. ${config.schedule.closedNotice}`,
         suggestedDates: nextBusinessDays(config, req.preferredDate, 3),
       }
@@ -170,6 +171,7 @@ export async function processDemoBooking(req: BookingRequest, config: ClinicConf
         ok: false,
         action: 'create',
         errorCode: 'SLOT_TAKEN',
+        status: 'conflict',
         message: `El horario ${req.preferredTime} ya no está disponible para ${req.preferredDate}. Elige otro horario.`,
         suggestedDates: nextBusinessDays(config, req.preferredDate, 2),
       }
@@ -191,6 +193,7 @@ export async function processDemoBooking(req: BookingRequest, config: ClinicConf
       ok: true,
       action: 'create',
       folio: appt.folio,
+      status: 'confirmed',
       message: `Cita confirmada. Folio ${appt.folio} para ${appt.date} a las ${appt.time}.`,
       appointment: appt,
     }
@@ -203,7 +206,7 @@ export async function processDemoBooking(req: BookingRequest, config: ClinicConf
     }
     target.status = 'cancelled'
     saveAppointments(items)
-    return { ok: true, action: 'cancel', folio: target.folio, message: `Cita ${target.folio} cancelada correctamente.`, appointment: target }
+    return { ok: true, action: 'cancel', folio: target.folio, status: 'cancelled', message: `Cita ${target.folio} cancelada correctamente.`, appointment: target }
   }
 
   if (req.action === 'reschedule') {
@@ -216,6 +219,7 @@ export async function processDemoBooking(req: BookingRequest, config: ClinicConf
         ok: false,
         action: 'reschedule',
         errorCode: 'CLOSED_DATE',
+        status: 'blocked',
         message: `No atendemos en la fecha seleccionada. ${config.schedule.closedNotice}`,
         suggestedDates: nextBusinessDays(config, req.preferredDate, 3),
       }
@@ -226,6 +230,7 @@ export async function processDemoBooking(req: BookingRequest, config: ClinicConf
         ok: false,
         action: 'reschedule',
         errorCode: 'SLOT_TAKEN',
+        status: 'conflict',
         message: `El horario ${req.preferredTime || '(sin hora)'} no está disponible. Elige otro horario.`,
         suggestedDates: nextBusinessDays(config, req.preferredDate || target.date, 2),
       }
@@ -235,7 +240,7 @@ export async function processDemoBooking(req: BookingRequest, config: ClinicConf
     if (req.service) target.service = req.service
     if (req.professional) target.professional = req.professional
     saveAppointments(items)
-    return { ok: true, action: 'reschedule', folio: target.folio, message: `Cita ${target.folio} reagendada para ${target.date} a las ${target.time}.`, appointment: target }
+    return { ok: true, action: 'reschedule', folio: target.folio, status: 'confirmed', message: `Cita ${target.folio} reagendada para ${target.date} a las ${target.time}.`, appointment: target }
   }
 
   return { ok: false, action: req.action, errorCode: 'UNKNOWN_ACTION', message: 'Acción no soportada.' }

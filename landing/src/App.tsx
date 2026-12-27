@@ -7,7 +7,7 @@ import { PricingSection } from './components/PricingSection'
 import { BookingForm } from './components/BookingForm'
 import { DemoSimulatorDrawer } from './components/DemoSimulatorDrawer'
 import { Footer } from './components/Footer'
-import { getActiveConfig, isDemoMode } from './config/clinicConfig'
+import { getActiveConfig, isDemoMode, isWebhookConfigured } from './config/clinicConfig'
 
 export default function App() {
   const config = getActiveConfig()
@@ -37,7 +37,12 @@ export default function App() {
     <div className="min-h-screen">
       <div className={simulatorOpen ? 'lg:pr-[380px] transition-[padding] duration-200' : 'transition-[padding] duration-200'}>
         <Navbar demoMode={demoMode} />
-        <DemoBanner demoMode={demoMode} onToggleDemo={setDemoMode} onOpenSimulator={() => setSimulatorOpen(true)} />
+        <DemoBanner
+          demoMode={demoMode}
+          webhookConfigured={isWebhookConfigured(config)}
+          onToggleDemo={setDemoMode}
+          onOpenSimulator={() => setSimulatorOpen(true)}
+        />
         <main>
           <Hero onOpenSimulator={() => setSimulatorOpen(true)} />
           <ServicesSection />

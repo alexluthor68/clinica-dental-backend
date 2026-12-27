@@ -25,7 +25,7 @@ npm run build
 
 Toda la configuración vive en `src/config/clinicConfig.ts`:
 
-- `ClinicConfig`: define `brandName`, `nicheLabel`, `tagline`, `city`, `address`, `whatsappNumber`, `email`, `theme` (`primaryColor`, `secondaryColor`, `accentColor`, `logoUrl`, `heroImageUrl`), `webhook` (`n8nBookingUrl`, `requestTimeoutMs`, `sourceTag`), `services`, `schedule` (días hábiles, rango horario, festivos y aviso de cierre), `professionals` y `pricing` (`Esencial` $180.000 COP/mes + setup $400.000 COP; `Pro` $280.000 COP/mes + setup $700.000 COP; piloto 14 días).
+- `ClinicConfig`: define `brandName`, `nicheLabel`, `tagline`, `city`, `address`, `whatsappNumber`, `email`, `sheetsId` (libro `CONTROL CITAS DENTISTA` del tenant), `theme` (`primaryColor`, `secondaryColor`, `accentColor`, `logoUrl`, `heroImageUrl`), `webhook` (`n8nBookingUrl`, `requestTimeoutMs`, `sourceTag`, `token`), `services`, `schedule` (días hábiles, rango horario, festivos y aviso de cierre), `professionals` y `pricing` (`Esencial` $180.000 COP/mes + setup $400.000 COP; `Pro` $280.000 COP/mes + setup $700.000 COP; piloto 14 días).
 - Presets incluidos: `defaultClinicConfig` (DentaPlus), `healthyTeethConfig` (Healthy Teeth) y `barberVipConfig` (Barber VIP, ejemplo de otro nicho).
 - Para cambiar la razón social sin tocar componentes, edita el preset activo en `clinicConfig.ts` o selecciona otro con `VITE_CLINIC_PRESET=healthyteeth` / `barbervip`.
 
@@ -35,26 +35,32 @@ Copia `.env.example` a `.env` (nunca commitees `.env`):
 
 | Variable | Descripción | Por defecto |
 | --- | --- | --- |
-| `VITE_N8N_WEBHOOK_URL` | URL del webhook de reservas de n8n | Vacío |
+| `VITE_BOOKING_MODE` | `demo` = simulador local, `webhook` = envío real (solo si hay URL) | `demo` |
+| `VITE_BOOKING_WEBHOOK_URL` | URL del webhook `02 - [SHARED] DentaPlus - Webhook Reserva Landing` | Vacío |
+| `VITE_BOOKING_WEBHOOK_TOKEN` | Token opcional enviado en header `x-webhook-token` | Vacío |
+| `VITE_BOOKING_SHEETS_ID` | `sheets_id` del libro `CONTROL CITAS DENTISTA` de la clínica | Vacío |
+| `VITE_BOOKING_TIMEOUT_MS` | Timeout de la petición `POST` en ms | `12000` |
+| `VITE_N8N_WEBHOOK_URL` | Alias de compatibilidad para la URL del webhook | Vacío |
 | `VITE_CLINIC_PRESET` | `dentaplus`, `healthyteeth` o `barbervip` | `dentaplus` |
-| `VITE_DEMO_MODE` | `true` = simulador local, `false` = webhook real | `true` si no hay webhook configurado |
+| `VITE_DEMO_MODE` | Legado; `VITE_BOOKING_MODE` tiene prioridad | `true` |
 
-> El frontend **nunca** incluye API keys ni secretos. Si tu webhook n8n requiere autenticación, hazlo mediante un proxy/backend propio o un webhook con token en la ruta gestionado fuera del repo; no pongas `X-N8N-API-KEY` en `VITE_*`.
+> El frontend **nunca** incluye API keys ni secretos de n8n. `VITE_BOOKING_WEBHOOK_TOKEN` es un token de bajo privilegio para el webhook público de la landing y queda visible en el bundle: no uses `X-N8N-API-KEY`; para secretos reales, usa un proxy/backend propio. Si `VITE_BOOKING_MODE=webhook` pero falta `VITE_BOOKING_WEBHOOK_URL`, la landing hace fallback limpio al Modo Demo Local.
 
 ## Modo Demo Local vs. Webhook n8n Real
 
 El interruptor visible en `DemoBanner` alterna entre ambos modos en caliente:
 
 - **Modo Demo Local** (`src/services/demoBookingEngine.ts`): simula agenda en memoria/`localStorage`, bloquea domingos y festivos proponiendo los siguientes días hábiles, genera folios (`DP-...`), y permite crear, cancelar y reagendar de forma sincronizada. El drawer **«Simulador de WhatsApp (Dora)»** ejecuta los 3 escenarios del guion sin encender túneles ni exponer tu PC.
-- **Webhook n8n Real** (`src/services/n8nWebhook.ts`): envía `POST` JSON con `AbortController` (timeout configurable), `Content-Type: application/json`, `Idempotency-Key` (`crypto.randomUUID()`), metadatos de origen (`source`, `clinic`, `meta`) y mensajes claros de error/reintento (timeout, red, HTTP).
+- **Webhook n8n Real** (`src/services/n8nWebhook.ts`): envía `POST` JSON plano con `AbortController` (timeout configurable), `Content-Type: application/json`, `Idempotency-Key` (`crypto.randomUUID()`), `x-webhook-token` opcional, `canal: "web"` y `sheets_id` del tenant, y normaliza respuestas `confirmed` / `conflict` / `blocked` con mensajes claros y folio real (`folio` o `cita_id`).
 
 ## Conectar el webhook de n8n en producción
 
-1. En n8n, activa el flujo compartido `02 - [SHARED] DentaPlus - Webhook Reserva Landing` y verifica que despache a `01 - [SHARED] DentaPlus - Guardar Cita`.
+1. En n8n, activa el flujo compartido `02 - [SHARED] DentaPlus - Webhook Reserva Landing` y verifica que normalice `body` y despache a `01 - [SHARED] DentaPlus - Guardar Cita`.
 2. Copia la URL pública de producción del webhook (no `localhost`).
-3. Configura `VITE_N8N_WEBHOOK_URL=https://tu-dominio/webhook/...` y `VITE_DEMO_MODE=false` en `landing/.env` (o en las variables de entorno de tu hosting).
-4. Asegúrate de que el webhook acepte `POST` CORS desde el dominio de la landing y devuelva JSON con `{"ok": true, "message": "...", "folio": "..."}`.
-5. El payload enviado incluye `action` (`create`, `reschedule`, `cancel`, `availability`), `patient`, `appointment` y `meta`; ajusta el mapeo en el workflow si tu esquema difiere.
+3. Configura en `landing/.env` (o en el hosting): `VITE_BOOKING_MODE=webhook`, `VITE_BOOKING_WEBHOOK_URL=https://tu-dominio/webhook/...`, `VITE_BOOKING_SHEETS_ID=<ID del libro>` y, si aplica, `VITE_BOOKING_WEBHOOK_TOKEN=<token de bajo privilegio>`.
+4. Asegúrate de que el webhook acepte `POST` CORS solo desde el dominio de la landing y devuelva un contrato estable: `{"ok": true, "folio": "...", "status": "confirmed", "message": "..."}` o `{"ok": false, "status": "conflict" | "blocked", "message": "...", "suggestedDates": []}`.
+5. Payload `POST` (campos planos esperados por `01 - Guardar Cita`): `sheets_id`, `canal: "web"`, `patient_name`, `patient_phone`, `patient_email`, `fecha_nacimiento`, `service`, `appointment_date` (`YYYY-MM-DD`), `appointment_time` (`HH:mm`), `status: "Confirmada"`, `notes`, `google_event_id`, más `observaciones`, `action`, `idempotency_key` y `source`.
+6. La cancelación y el reagendamiento por webhook están bloqueados con mensaje explícito; se gestionan en Modo Demo Local o por WhatsApp hasta habilitar un flujo dedicado.
 
 ## Aviso médico
 

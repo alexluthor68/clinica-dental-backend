@@ -31,8 +31,8 @@ El ecosistema se organiza por prefijo y etiqueta oficial. Los flujos `Compartido
 
 ### B. Componentes Compartidos (`Compartido DentaPlus` — no se clonan)
 
-- **`01 - [SHARED] DentaPlus - Guardar Cita`**: Workflow centralizado y compartido por todos los clientes del onboarding. Recibe dinámicamente el `sheets_id` de la clínica correspondiente para registrar citas en Google Sheets sin duplicar flujos.
-- **`02 - [SHARED] DentaPlus - Webhook Reserva Landing`**: Punto de entrada compartido para reservas provenientes de la landing page; normaliza el payload y lo despacha hacia `Guardar Cita`.
+- **`01 - [SHARED] DentaPlus - Guardar Cita`**: Workflow centralizado y compartido por todos los clientes del onboarding. Recibe dinámicamente el `sheets_id` de la clínica correspondiente para registrar citas en Google Sheets sin duplicar flujos. `Email` y `Fecha_nacimiento` leen `query` (parseado de forma segura) además de raíz/`body`; `Estado` usa `.first()?.json?.status` y `Confirmar exito` devuelve `{ ok: true, success: true, folio, status: 'confirmed', message }`.
+- **`02 - [SHARED] DentaPlus - Webhook Reserva Landing`**: Punto de entrada compartido para reservas provenientes de la landing page; normaliza `body` a campos planos (con validación de domingo/festivo e idempotencia) y lo despacha hacia `Guardar Cita`. Rama `true`: `Call 01` → `Respuesta Confirmada` → `éxito`; rama `false`: `Bloqueado` → `bloqueado/datos inválidos`. Ambos `Respond to Webhook` usan `First Incoming Item` y devuelven `ok`, `folio`, `status` (`confirmed`/`blocked`), `message`. Ver `docs/02-shared-webhook-reserva-landing.md`.
 
 ### C. Operaciones de Agencia (`Ops Agencia`)
 
@@ -128,5 +128,13 @@ clinica-dental-backend/
 ### Reglas de Calendar Operations (`10-tool-calendar-operations`)
 * **Gate duro domingos/festivos (create):** `Preparar Body POST` bloquea antes de `POST Event` si la fecha (`start`, zona `America/Bogota`, calculada con `Intl.DateTimeFormat` para el día de semana) cae en domingo (`dom`) o en la lista de festivos configurada; lanza `Error` con mensaje `"La clínica no atiende domingos ni festivos..."`. La ruta `availability`/`Procesar Disponibilidad` aplica la misma regla de negocio y responde `slotAvailable=false` + `error=true` sin golpear Calendar para crear.
 * **Alertas de gate vs. fallas reales de API:** el gate es un bloqueo previo a Calendar (`lastNodeExecuted=Preparar Body POST`, sin ejecución de `POST Event`) y su mensaje indica domingo/festivo; llega al workflow de error (`99-ops-alertas-error`) como cualquier `Error` no filtrado. Una falla real de API ocurre en nodos HTTP de Calendar (`GET/POST/PATCH/DELETE Event`) tras pasar el gate/validación, con `lastNodeExecuted` en ese nodo y mensaje/status del servicio externo (no el texto de domingo/festivo).
+
+## 6. Contrato de Reservas desde `landing/` (Modo Demo vs. Webhook)
+
+* **Desacople por defecto:** `VITE_BOOKING_MODE=demo` es el valor por defecto. La landing corre sin n8n ni internet usando `demoBookingEngine.ts` (`localStorage`). El envío real solo se habilita con `VITE_BOOKING_MODE=webhook` **y** `VITE_BOOKING_WEBHOOK_URL` definido; si falta la URL, se aplica fallback limpio al demo local.
+* **Variables de la landing:** `VITE_BOOKING_MODE`, `VITE_BOOKING_WEBHOOK_URL` (alias `VITE_N8N_WEBHOOK_URL`), `VITE_BOOKING_WEBHOOK_TOKEN` (opcional, header `x-webhook-token`; token de bajo privilegio, **nunca** `X-N8N-API-KEY`), `VITE_BOOKING_SHEETS_ID` (`sheets_id` del tenant) y `VITE_BOOKING_TIMEOUT_MS`.
+* **Payload `POST` a `02` (campos planos esperados por `01`):** `sheets_id`, `canal: "web"`, `patient_name`, `patient_phone` (normalizado `57`), `patient_email`, `fecha_nacimiento`, `service`, `appointment_date` (`YYYY-MM-DD`), `appointment_time` (`HH:mm`), `status: "Confirmada"`, `notes` (odontólogo o `Sin preferencia`), `google_event_id`, más `observaciones`, `action`, `idempotency_key` y `source`. Headers: `Idempotency-Key` y `x-webhook-token` opcional.
+* **Contrato de respuesta:** normalizar `ok`/`success`, `folio`/`cita_id`, `status` (`confirmed`, `conflict`, `blocked`) y `message`, mostrando el folio real del backend en la UI; en webhook real solo se despachan reservas nuevas (`create`), el resto devuelve `blocked` con mensaje claro.
+* **Seguridad en producción:** CORS restringido al dominio de la landing, HTTPS, validación de token/idempotencia en `02`, lista blanca de `sheets_id` y sin secretos en `VITE_*`.
 
 ---

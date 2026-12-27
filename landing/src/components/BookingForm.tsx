@@ -26,6 +26,8 @@ export function BookingForm({ demoMode, selectedPlan, refreshKey, onOpenSimulato
   const [action, setAction] = useState<BookingAction>('create')
   const [patientName, setPatientName] = useState('')
   const [patientPhone, setPatientPhone] = useState('')
+  const [patientEmail, setPatientEmail] = useState('')
+  const [fechaNacimiento, setFechaNacimiento] = useState('')
   const [service, setService] = useState(c.services[0]?.name || '')
   const [professional, setProfessional] = useState('Sin preferencia')
   const [date, setDate] = useState(defaultDate)
@@ -59,6 +61,8 @@ export function BookingForm({ demoMode, selectedPlan, refreshKey, onOpenSimulato
         clinicName: c.brandName,
         patientName: patientName.trim(),
         patientPhone: patientPhone.trim(),
+        patientEmail: patientEmail.trim(),
+        fechaNacimiento: fechaNacimiento.trim(),
         service,
         professional,
         preferredDate: requiresDateTime ? date : '',
@@ -74,6 +78,8 @@ export function BookingForm({ demoMode, selectedPlan, refreshKey, onOpenSimulato
         if (action === 'create' || action === 'reschedule') {
           setPatientName('')
           setPatientPhone('')
+          setPatientEmail('')
+          setFechaNacimiento('')
           setNotes('')
         }
       }
@@ -132,7 +138,7 @@ export function BookingForm({ demoMode, selectedPlan, refreshKey, onOpenSimulato
             <div>
               <h3 className="text-lg font-semibold text-slate-900">Formulario de agenda</h3>
               <p className="text-xs text-slate-500">
-                {demoMode ? 'Motor local · sin n8n' : 'Envío seguro a webhook n8n (Idempotency-Key + timeout)'}
+                {demoMode ? 'Motor local · sin n8n' : 'POST a webhook n8n · canal: web · Idempotency-Key + timeout'}
               </p>
             </div>
             <span className={`rounded-full px-3 py-1 text-[11px] font-semibold ${demoMode ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
@@ -164,6 +170,19 @@ export function BookingForm({ demoMode, selectedPlan, refreshKey, onOpenSimulato
                 <div>
                   <label className="label" htmlFor="patientPhone">Celular (WhatsApp)</label>
                   <input id="patientPhone" className="input-field" value={patientPhone} onChange={(e) => setPatientPhone(e.target.value)} placeholder="300 123 4567" inputMode="tel" required />
+                </div>
+              </>
+            )}
+
+            {action === 'create' && (
+              <>
+                <div>
+                  <label className="label" htmlFor="patientEmail">Correo electrónico (opcional)</label>
+                  <input id="patientEmail" type="email" className="input-field" value={patientEmail} onChange={(e) => setPatientEmail(e.target.value)} placeholder="nombre@correo.com" />
+                </div>
+                <div>
+                  <label className="label" htmlFor="fechaNacimiento">Fecha de nacimiento (opcional)</label>
+                  <input id="fechaNacimiento" type="date" className="input-field" value={fechaNacimiento} onChange={(e) => setFechaNacimiento(e.target.value)} />
                 </div>
               </>
             )}
@@ -236,8 +255,19 @@ export function BookingForm({ demoMode, selectedPlan, refreshKey, onOpenSimulato
               className={`mt-5 rounded-xl border p-4 text-sm ${result.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-rose-200 bg-rose-50 text-rose-900'}`}
               role="status"
             >
-              <p className="font-semibold">{result.ok ? '✓ Listo' : 'No se pudo completar'}</p>
+              <p className="font-semibold">
+                {result.ok
+                  ? '✓ Listo'
+                  : result.status === 'conflict'
+                    ? 'Horario en conflicto'
+                    : result.status === 'blocked'
+                      ? 'Reserva bloqueada'
+                      : 'No se pudo completar'}
+              </p>
               <p className="mt-1">{result.message}</p>
+              {result.folio && result.ok && (
+                <p className="mt-2 text-xs font-semibold">Folio confirmado: {result.folio}</p>
+              )}
               {result.suggestedDates && result.suggestedDates.length > 0 && (
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <span className="text-xs font-semibold">Días hábiles sugeridos:</span>
