@@ -187,9 +187,9 @@ export function BookingForm({ demoMode, selectedPlan, refreshKey, onOpenSimulato
               </>
             )}
 
-            {(action === 'create' || action === 'cancel' || action === 'reschedule') && (
+            {(action === 'cancel' || action === 'reschedule') && (
               <div className="sm:col-span-2">
-                <label className="label" htmlFor="folio">Folio existente {action !== 'create' ? '(opcional, si lo tienes)' : '(solo para reagendar/cancelar)'}</label>
+                <label className="label" htmlFor="folio">Folio existente (opcional, si lo tienes)</label>
                 <input id="folio" className="input-field" value={folio} onChange={(e) => setFolio(e.target.value)} placeholder="DP-20261222-..." />
               </div>
             )}
@@ -257,16 +257,19 @@ export function BookingForm({ demoMode, selectedPlan, refreshKey, onOpenSimulato
             >
               <p className="font-semibold">
                 {result.ok
-                  ? '✓ Listo'
+                  ? '�o" Listo'
                   : result.status === 'conflict'
                     ? 'Horario en conflicto'
                     : result.status === 'blocked'
-                      ? 'Reserva bloqueada'
+                      ? (action === 'cancel' || action === 'reschedule' ? 'Acción no disponible en webhook' : 'Reserva bloqueada')
                       : 'No se pudo completar'}
               </p>
               <p className="mt-1">{result.message}</p>
-              {result.folio && result.ok && (
-                <p className="mt-2 text-xs font-semibold">Folio confirmado: {result.folio}</p>
+              {(result.folio || result.status) && (
+                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs font-semibold">
+                  {result.folio && <span>Folio: {result.folio}</span>}
+                  {result.status && <span>Status: {result.status}</span>}
+                </div>
               )}
               {result.suggestedDates && result.suggestedDates.length > 0 && (
                 <div className="mt-3 flex flex-wrap items-center gap-2">

@@ -35,7 +35,7 @@ Ambas ramas devuelven los mismos 4 campos planos (ya evaluados por el nodo `Set`
 - Éxito: `{ "ok": true, "folio": "<ID real de Citas o preliminar>", "status": "confirmed", "message": "..." }`
 - Bloqueado/invalidado: `{ "ok": false, "folio": null, "status": "blocked", "message": "..." }`
 
-La landing (`VITE_BOOKING_MODE=webhook`) normaliza `ok/success`, `folio/cita_id`, `status` y `message`; ante conflicto/bloqueo muestra mensaje claro y mantiene fallback a demo local cuando el webhook no está configurado.
+La landing (`VITE_BOOKING_MODE=webhook`) normaliza `ok/success`, `folio/cita_id`, `status` y `message`; acepta objeto directo, array de 1 elemento (`[{ ... }]`) o JSON/texto plano, y con HTTP `ok` y `ok !== false` muestra en la UI `message`, `folio` y `status` reales (el mensaje genérico queda solo para errores de red/`catch`). Ante conflicto/bloqueo muestra mensaje claro y mantiene fallback a demo local cuando el webhook no está configurado.
 
 ## Seguridad / saneamiento verificado
 

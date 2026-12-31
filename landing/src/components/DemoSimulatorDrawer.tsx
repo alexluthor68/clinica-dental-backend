@@ -203,7 +203,10 @@ export function DemoSimulatorDrawer({ open, demoMode, onClose, onBooked }: Props
               : 'El botón envía el mismo payload que la landing al webhook configurado.'}
           </p>
           {!isDemoMode(c) && !demoMode && lastResult && (
-            <p className="mt-1 text-[11px] text-slate-500">Última respuesta: {lastResult.errorCode || 'OK'}</p>
+            <p className="mt-1 text-[11px] text-slate-500">
+              Última respuesta: {lastResult.errorCode || lastResult.status || 'OK'}
+              {lastResult.folio ? ` · Folio: ${lastResult.folio}` : ''}
+            </p>
           )}
         </div>
       </div>

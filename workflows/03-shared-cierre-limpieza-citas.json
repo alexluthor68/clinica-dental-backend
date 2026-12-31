@@ -1,0 +1,378 @@
+{
+  "name": "03 - [SHARED] DentaPlus - Cierre y Limpieza de Citas",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtMinute": 15
+            }
+          ]
+        }
+      },
+      "id": "9d1f4b44-c5bd-4ac4-8342-c3de178ede30",
+      "name": "00:15 Diario",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "90a91f82-6066-4b09-b395-a17584389028",
+      "name": "Ejecucion Manual",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "2c21f551-ddd8-45c1-915c-899a49d8d32c",
+      "name": "Llamado desde Sub-workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "let DEFAULT_SHEETS_IDS = '';\ntry {\n  DEFAULT_SHEETS_IDS = String($env?.DENTAPLUS_SHEETS_IDS || '').trim();\n} catch (_) {\n  DEFAULT_SHEETS_IDS = '';\n}\n\nconst candidates = [];\nfor (const item of $input.all()) {\n  if (item?.json && Object.keys(item.json).length) {\n    candidates.push(item.json);\n  }\n}\n\nfor (const nodeName of ['Llamado desde Sub-workflow', 'Ejecucion Manual', '00:15 Diario']) {\n  try {\n    const items = $(nodeName).all();\n    for (const item of items) {\n      if (item?.json && Object.keys(item.json).length) {\n        candidates.push(item.json);\n      }\n    }\n  } catch (_) {\n    // El nodo no ejecutó o no tiene datos en esta corrida\n  }\n}\n\nconst ids = [];\nconst pushIds = (v) => {\n  if (v === undefined || v === null || v === '') return;\n  if (Array.isArray(v)) {\n    v.forEach(pushIds);\n    return;\n  }\n  if (typeof v === 'object') {\n    pushIds(v.sheets_ids ?? v.sheetsIds ?? v.sheets_id ?? v.sheetsId);\n    return;\n  }\n  String(v)\n    .split(/[\\n,;]+/)\n    .map((s) => s.trim())\n    .filter(Boolean)\n    .forEach((s) => ids.push(s));\n};\n\nif (candidates.length) {\n  for (const obj of candidates) {\n    pushIds(obj.sheets_ids ?? obj.sheetsIds ?? obj.sheets_id ?? obj.sheetsId ?? obj.body);\n  }\n}\n\nif (!ids.length && DEFAULT_SHEETS_IDS) {\n  pushIds(DEFAULT_SHEETS_IDS);\n}\n\nconst unique = [...new Set(ids)];\nif (!unique.length) {\n  throw new Error('No hay sheets_id configurado. Define DENTAPLUS_SHEETS_IDS o pasa sheets_ids en la ejecucion.');\n}\n\nreturn unique.map((sheets_id) => ({ json: { sheets_id } }));"
+      },
+      "id": "70fb63a9-2204-480d-aee7-0ab242569d6a",
+      "name": "Preparar Sheets IDs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $json.sheets_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Citas",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "7f6840fd-a89d-4698-b553-6c979724477b",
+      "name": "Leer Citas",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        480,
+        192
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleApi": {
+          "id": "<REDACTED>",
+          "name": "Google Service Account account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const sheetsId = String($('Preparar Sheets IDs').item.json.sheets_id || '').trim();\nconst rows = $input.all();\nif (!rows.length) return [];\nreturn rows\n  .filter((item) => item.json && Object.keys(item.json).length > 0)\n  .map((item) => {\n    const row = item.json;\n    const out = { ...row, sheets_id: String(row.sheets_id || sheetsId).trim() };\n    // Alias para compatibilidad con el codigo exacto de filtrado (sin modificarlo)\n    if (out.Fecha_Cita !== undefined && out.fecha_cita === undefined) out.fecha_cita = out.Fecha_Cita;\n    if (out.Hora_Cita !== undefined && out.hora_cita === undefined) out.hora_cita = out.Hora_Cita;\n    if (out.ID !== undefined && out.folio === undefined) out.folio = out.ID;\n    if (out.ID !== undefined && out.ID_Cita === undefined) out.ID_Cita = out.ID;\n    if (out.Estado !== undefined && out.status_cita === undefined) out.status_cita = out.Estado;\n    return { json: out };\n  });"
+      },
+      "id": "6f15b605-6d06-499d-a271-d11fbb900694",
+      "name": "Inyectar sheets_id",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const TIMEZONE = 'America/Bogota';\n\nconst getNowBogotaParts = () => {\n  const fmt = new Intl.DateTimeFormat('en-CA', {\n    timeZone: TIMEZONE,\n    year: 'numeric',\n    month: '2-digit',\n    day: '2-digit',\n    hour: '2-digit',\n    minute: '2-digit',\n    hour12: false,\n  });\n  const parts = Object.fromEntries(\n    fmt.formatToParts(new Date())\n      .filter((p) => p.type !== 'literal')\n      .map((p) => [p.type, p.value])\n  );\n  const hour = parts.hour === '24' ? '00' : parts.hour;\n  return {\n    date: `${parts.year}-${parts.month}-${parts.day}`,\n    time: `${hour}:${parts.minute}`,\n    minutesOfDay: Number(hour) * 60 + Number(parts.minute),\n  };\n};\n\nconst normalizeDate = (val) => {\n  const s = String(val ?? '').trim();\n  const iso = /^(\\d{4}-\\d{2}-\\d{2})/.exec(s);\n  if (iso) return iso[1];\n  const latam = /^(\\d{2})\\/(\\d{2})\\/(\\d{4})$/.exec(s);\n  if (latam) return `${latam[3]}-${latam[2]}-${latam[1]}`;\n  return '';\n};\n\nconst normalizeTime = (val) => {\n  const s = String(val ?? '').trim();\n  const m = /^(\\d{1,2}):(\\d{2})/.exec(s);\n  if (!m) return '23:59';\n  const hh = String(Math.min(23, Math.max(0, Number(m[1])))).padStart(2, '0');\n  const mm = String(Math.min(59, Math.max(0, Number(m[2])))).padStart(2, '0');\n  return `${hh}:${mm}`;\n};\n\nconst extractSheetsIds = (items) => {\n  const collected = [];\n  const pushIds = (input) => {\n    if (!input) return;\n    if (Array.isArray(input)) {\n      input.forEach(pushIds);\n      return;\n    }\n    String(input)\n      .split(/[\\n,;]+/)\n      .map((x) => x.trim())\n      .filter(Boolean)\n      .forEach((id) => collected.push(id));\n  };\n\n  for (const item of items) {\n    const j = item.json || {};\n    pushIds(j.sheets_ids ?? j.sheetsIds ?? j.sheets_id ?? j.sheetsId);\n  }\n  return [...new Set(collected)];\n};\n\nconst items = $input.all();\nif (!items.length) return [];\n\nconst now = getNowBogotaParts();\nconst requestedIds = extractSheetsIds(items);\nconst activeStatuses = new Set(['confirmada', 'confirmed', 'agendada', 'programada']);\nconst results = [];\n\nfor (const item of items) {\n  const row = item.json || {};\n  const sheetId = String(row.sheets_id ?? row.sheetsId ?? row._sheets_id ?? '').trim();\n  if (requestedIds.length && sheetId && !requestedIds.includes(sheetId)) {\n    continue;\n  }\n\n  const estadoActual = String(row.Estado ?? row.estado ?? row.status_cita ?? row.status ?? '').trim();\n  const estadoNorm = estadoActual.toLowerCase();\n  if (!activeStatuses.has(estadoNorm)) {\n    continue;\n  }\n\n  const fechaCita = normalizeDate(\n    row.Fecha ?? row.fecha ?? row.appointment_date ?? row.fecha_cita\n  );\n  if (!fechaCita) continue;\n\n  const horaCita = normalizeTime(\n    row.Hora ?? row.hora ?? row.appointment_time ?? row.hora_cita\n  );\n  const [hh, mm] = horaCita.split(':').map(Number);\n  const citaMinutes = hh * 60 + mm;\n\n  const isExpired =\n    fechaCita < now.date ||\n    (fechaCita === now.date && citaMinutes < now.minutesOfDay);\n\n  if (!isExpired) continue;\n\n  const folio = String(row.Folio ?? row.folio ?? row.ID_Cita ?? row.id_cita ?? '').trim();\n  results.push({\n    json: {\n      ...row,\n      sheets_id: sheetId || requestedIds[0] || '',\n      folio,\n      estado_anterior: estadoActual,\n      Estado: 'Completada',\n      estado: 'Completada',\n      status_cita: 'Completada',\n      Fecha_cierre: `${now.date} ${now.time}`,\n      fecha_cierre_tz: TIMEZONE,\n      motivo_cierre: 'vencida_automatica',\n    },\n  });\n}\n\nreturn results;"
+      },
+      "id": "1f75e72e-4e45-41a1-9172-09618e720b82",
+      "name": "Filtrar Citas Vencidas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        928,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $json.sheets_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Citas",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ID": "={{ ($json.ID || $json.folio || '').toString().trim() }}",
+            "Estado": "Completada",
+            "Fecha_cierre": "={{ $json.Fecha_cierre || '' }}"
+          },
+          "matchingColumns": [
+            "ID"
+          ],
+          "schema": [
+            {
+              "id": "ID",
+              "displayName": "ID",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Estado",
+              "displayName": "Estado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Fecha_cierre",
+              "displayName": "Fecha_cierre",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED"
+        }
+      },
+      "id": "059c26b7-2a4a-4250-87f0-36871a763f8a",
+      "name": "Marcar Completada",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1328,
+        112
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleApi": {
+          "id": "<REDACTED>",
+          "name": "Google Service Account account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const all = $input.all();\nconst rows = all.map(i => i.json || {}).filter(j => Object.keys(j).length);\nconst isNoop = rows.length === 1 && rows[0].ok !== undefined && rows[0].cerradas !== undefined;\n// if coming from no-match branch there may be no useful rows\nconst hasUpdateShape = rows.some(r => r.ID || r.folio || r.sheets_id || r.Estado || r.error);\nif (!hasUpdateShape) {\n  return [{ json: { ok: true, cerradas: 0, errores: 0, por_sheets_id: {}, mensaje: 'Sin citas vencidas para cerrar' } }];\n}\nconst errors = rows.filter(r => r.error || r.errorMessage || (r.message && /error/i.test(String(r.message))));\nconst okRows = rows.filter(r => !errors.includes(r));\nconst bySheet = {};\nfor (const r of okRows) {\n  const sid = String(r.sheets_id || r.spreadsheetId || 'desconocido');\n  bySheet[sid] = (bySheet[sid] || 0) + 1;\n}\nreturn [{ json: { ok: errors.length === 0, cerradas: okRows.length, errores: errors.length, por_sheets_id: bySheet, detalle_errores: errors.slice(0, 10).map(e => ({ sheets_id: e.sheets_id, id: e.ID || e.folio, error: e.error?.message || e.message || String(e.error || '') })) } }];"
+      },
+      "id": "750c2d7f-40c5-4220-b720-e53298302a23",
+      "name": "Resumen Cierre",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-has-id",
+              "leftValue": "={{ ($json.ID || $json.folio || '').toString().trim() }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "d6481dc6-fc48-4765-b99d-0561e80bb580",
+      "name": "Hay cita vencida?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1088,
+        192
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "00:15 Diario": {
+      "main": [
+        [
+          {
+            "node": "Preparar Sheets IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecucion Manual": {
+      "main": [
+        [
+          {
+            "node": "Preparar Sheets IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Llamado desde Sub-workflow": {
+      "main": [
+        [
+          {
+            "node": "Preparar Sheets IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Sheets IDs": {
+      "main": [
+        [
+          {
+            "node": "Leer Citas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer Citas": {
+      "main": [
+        [
+          {
+            "node": "Inyectar sheets_id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inyectar sheets_id": {
+      "main": [
+        [
+          {
+            "node": "Filtrar Citas Vencidas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtrar Citas Vencidas": {
+      "main": [
+        [
+          {
+            "node": "Hay cita vencida?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marcar Completada": {
+      "main": [
+        [
+          {
+            "node": "Resumen Cierre",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resumen Cierre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hay cita vencida?": {
+      "main": [
+        [
+          {
+            "node": "Marcar Completada",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resumen Cierre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "timezone": "America/Bogota"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "Compartido DentaPlus"
+    }
+  ]
+}

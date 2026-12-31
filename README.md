@@ -14,6 +14,7 @@ Repositorio del backend y flujos de automatización para **Clínica DentaPlus**,
 - **00 - Onboarding Automático (Core):** [Documentación técnica](docs/00-core-onboarding-automatico.md) | [Workflow JSON](workflows/00-core-onboarding-automatico.json).
 - **01 - Guardar Cita (Shared):** [Documentación técnica](docs/01-shared-guardar-cita.md) · [Workflow JSON](workflows/01-shared-guardar-cita.json).
 - **02 - Webhook Reserva Landing (Shared):** [Documentación técnica](docs/02-shared-webhook-reserva-landing.md) · [Workflow JSON](workflows/02-shared-webhook-reserva-landing.json).
+- **03 - Cierre y Limpieza de Citas (Shared):** [Documentaci?n t?cnica](docs/03-shared-cierre-limpieza-citas.md) | [Workflow JSON](workflows/03-shared-cierre-limpieza-citas.json). Vive en *Paquete Cl?nica DentalPlus* (compartido, no se clona por tenant salvo regla especial). `Cancelada`/`Reagendada` solo por acci?n expl?cita/webhook.
 - **10 - Calendar Operations (Tool):** [Documentación técnica](docs/10-tool-calendar-operations.md) · [Workflow JSON](workflows/10-tool-calendar-operations.json).
 - **11 - Agente Recepcionista (Jana):** [Documentación técnica](docs/11-agent-recepcionista.md) · [Workflow JSON](workflows/11-agent-recepcionista.json).
 - **20 - Recordatorios Automáticos por WhatsApp (CRON):** [Documentación técnica](docs/20-cron-recordatorios-automaticos.md) · [Workflow JSON](workflows/20-cron-recordatorios-automaticos.json).

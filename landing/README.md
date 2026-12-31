@@ -25,7 +25,7 @@ npm run build
 
 Toda la configuración vive en `src/config/clinicConfig.ts`:
 
-- `ClinicConfig`: define `brandName`, `nicheLabel`, `tagline`, `city`, `address`, `whatsappNumber`, `email`, `sheetsId` (libro `CONTROL CITAS DENTISTA` del tenant), `theme` (`primaryColor`, `secondaryColor`, `accentColor`, `logoUrl`, `heroImageUrl`), `webhook` (`n8nBookingUrl`, `requestTimeoutMs`, `sourceTag`, `token`), `services`, `schedule` (días hábiles, rango horario, festivos y aviso de cierre), `professionals` y `pricing` (`Esencial` $180.000 COP/mes + setup $400.000 COP; `Pro` $280.000 COP/mes + setup $700.000 COP; piloto 14 días).
+- `ClinicConfig`: define `brandName`, `nicheLabel`, `tagline`, `city`, `address`, `whatsappNumber`, `email`, `sheetsId` (libro `CONTROL CITAS DENTISTA` del tenant), `theme` (`primaryColor`, `secondaryColor`, `accentColor`, `logoUrl`, `heroImageUrl`), `webhook` (`n8nBookingUrl`, `requestTimeoutMs` 25000 ms por defecto, `sourceTag`, `token`), `services`, `schedule` (días hábiles, rango horario, festivos y aviso de cierre), `professionals` y `pricing` (`Esencial` $180.000 COP/mes + setup $400.000 COP; `Pro` $280.000 COP/mes + setup $700.000 COP; piloto 14 días).
 - Presets incluidos: `defaultClinicConfig` (DentaPlus), `healthyTeethConfig` (Healthy Teeth) y `barberVipConfig` (Barber VIP, ejemplo de otro nicho).
 - Para cambiar la razón social sin tocar componentes, edita el preset activo en `clinicConfig.ts` o selecciona otro con `VITE_CLINIC_PRESET=healthyteeth` / `barbervip`.
 
@@ -39,7 +39,7 @@ Copia `.env.example` a `.env` (nunca commitees `.env`):
 | `VITE_BOOKING_WEBHOOK_URL` | URL del webhook `02 - [SHARED] DentaPlus - Webhook Reserva Landing` | Vacío |
 | `VITE_BOOKING_WEBHOOK_TOKEN` | Token opcional enviado en header `x-webhook-token` | Vacío |
 | `VITE_BOOKING_SHEETS_ID` | `sheets_id` del libro `CONTROL CITAS DENTISTA` de la clínica | Vacío |
-| `VITE_BOOKING_TIMEOUT_MS` | Timeout de la petición `POST` en ms | `12000` |
+| `VITE_BOOKING_TIMEOUT_MS` | Timeout de la petici?n `POST` en ms | `25000` |
 | `VITE_N8N_WEBHOOK_URL` | Alias de compatibilidad para la URL del webhook | Vacío |
 | `VITE_CLINIC_PRESET` | `dentaplus`, `healthyteeth` o `barbervip` | `dentaplus` |
 | `VITE_DEMO_MODE` | Legado; `VITE_BOOKING_MODE` tiene prioridad | `true` |
@@ -51,7 +51,7 @@ Copia `.env.example` a `.env` (nunca commitees `.env`):
 El interruptor visible en `DemoBanner` alterna entre ambos modos en caliente:
 
 - **Modo Demo Local** (`src/services/demoBookingEngine.ts`): simula agenda en memoria/`localStorage`, bloquea domingos y festivos proponiendo los siguientes días hábiles, genera folios (`DP-...`), y permite crear, cancelar y reagendar de forma sincronizada. El drawer **«Simulador de WhatsApp (Dora)»** ejecuta los 3 escenarios del guion sin encender túneles ni exponer tu PC.
-- **Webhook n8n Real** (`src/services/n8nWebhook.ts`): envía `POST` JSON plano con `AbortController` (timeout configurable), `Content-Type: application/json`, `Idempotency-Key` (`crypto.randomUUID()`), `x-webhook-token` opcional, `canal: "web"` y `sheets_id` del tenant, y normaliza respuestas `confirmed` / `conflict` / `blocked` con mensajes claros y folio real (`folio` o `cita_id`).
+- **Webhook n8n Real** (`src/services/n8nWebhook.ts`): envía `POST` JSON plano con `AbortController` (timeout configurable), `Content-Type: application/json`, `Idempotency-Key` (`crypto.randomUUID()`), `x-webhook-token` opcional, `canal: "web"` y `sheets_id` del tenant, y normaliza respuestas `confirmed` / `conflict` / `blocked` (objeto directo, array de 1 elemento `[{ ... }]` o texto/JSON plano) mostrando en la UI el `message`, `folio` (`folio` o `cita_id`) y `status` reales cuando HTTP es exitoso y `ok !== false`; el mensaje genérico queda reservado para errores de red/`catch`.
 
 ## Conectar el webhook de n8n en producción
 

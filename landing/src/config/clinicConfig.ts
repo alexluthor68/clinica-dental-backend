@@ -131,7 +131,7 @@ export const defaultClinicConfig: ClinicConfig = {
   },
   webhook: {
     n8nBookingUrl: '',
-    requestTimeoutMs: 12000,
+    requestTimeoutMs: 25000,
     sourceTag: 'landing-dentaplus',
     token: '',
   },
@@ -179,7 +179,7 @@ export const healthyTeethConfig: ClinicConfig = {
   },
   webhook: {
     n8nBookingUrl: '',
-    requestTimeoutMs: 12000,
+    requestTimeoutMs: 25000,
     sourceTag: 'landing-healthyteeth',
     token: '',
   },
@@ -216,7 +216,7 @@ export const barberVipConfig: ClinicConfig = {
   },
   webhook: {
     n8nBookingUrl: '',
-    requestTimeoutMs: 12000,
+    requestTimeoutMs: 25000,
     sourceTag: 'landing-barbervip',
     token: '',
   },

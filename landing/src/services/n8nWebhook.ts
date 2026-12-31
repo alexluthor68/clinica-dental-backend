@@ -35,24 +35,71 @@ function buildPayload(req: BookingRequest, config: ClinicConfig, idempotencyKey:
   }
 }
 
-function normalizeResponse(raw: unknown, action: BookingAction): BookingResult {
-  if (!raw || typeof raw !== 'object') {
-    return {
-      ok: true,
-      action,
-      status: 'confirmed',
-      message: typeof raw === 'string' && raw.trim() ? raw.trim() : 'Solicitud enviada al webhook de n8n.',
+function toFolio(value: unknown): string | undefined {
+  if (typeof value === 'string' && value.trim()) return value.trim()
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value)
+  return undefined
+}
+
+function unwrapPayload(raw: unknown): { obj?: Record<string, unknown>; text?: string } {
+  let current: unknown = raw
+  for (let i = 0; i < 4; i++) {
+    if (Array.isArray(current)) {
+      current = current[0]
+      continue
     }
+    if (typeof current === 'string') {
+      const trimmed = current.trim()
+      if (!trimmed) return {}
+      try {
+        const parsed: unknown = JSON.parse(trimmed)
+        if (parsed !== current) {
+          current = parsed
+          continue
+        }
+      } catch {
+        return { text: trimmed }
+      }
+      return { text: trimmed }
+    }
+    if (current && typeof current === 'object') {
+      return { obj: current as Record<string, unknown> }
+    }
+    return {}
+  }
+  return {}
+}
+
+function normalizeResponse(raw: unknown, action: BookingAction, httpOk = true): BookingResult {
+  const { obj, text } = unwrapPayload(raw)
+
+  if (!obj) {
+    if (text) {
+      return {
+        ok: httpOk,
+        action,
+        status: httpOk ? 'confirmed' : 'error',
+        errorCode: httpOk ? undefined : 'HTTP_ERROR',
+        message: text,
+      }
+    }
+    return httpOk
+      ? { ok: true, action, status: 'confirmed', message: 'Solicitud procesada correctamente por n8n (respuesta vacía).' }
+      : { ok: false, action, status: 'error', errorCode: 'EMPTY_RESPONSE', message: 'El webhook respondió sin cuerpo de confirmación.' }
   }
 
-  const obj = raw as Record<string, unknown>
-  const folio =
-    (typeof obj.folio === 'string' && obj.folio.trim()) ||
-    (typeof obj.cita_id === 'string' && obj.cita_id.trim()) ||
-    (typeof obj.id === 'string' && obj.id.trim()) ||
-    undefined
+  const folio = toFolio(obj.folio) || toFolio(obj.cita_id) || toFolio(obj.id)
   const rawStatus = String(obj.status ?? '').toLowerCase().trim()
-  const confirmed = obj.ok === true || obj.success === true || rawStatus === 'ok' || rawStatus === 'confirmed'
+  const explicitFailureStatus =
+    rawStatus === 'conflict' ||
+    rawStatus === 'slot_taken' ||
+    rawStatus === 'occupied' ||
+    rawStatus === 'blocked' ||
+    rawStatus === 'closed_date' ||
+    rawStatus === 'invalid' ||
+    rawStatus === 'rejected' ||
+    rawStatus === 'error'
+  const confirmed = httpOk && obj.ok !== false && obj.success !== false && obj.conflict !== true && obj.blocked !== true && !explicitFailureStatus
   const conflict =
     !confirmed && (obj.conflict === true || rawStatus === 'conflict' || rawStatus === 'slot_taken' || rawStatus === 'occupied')
   const blocked =
@@ -107,7 +154,7 @@ export async function submitBooking(req: BookingRequest, opts: SubmitOptions): P
   }
 
   const controller = new AbortController()
-  const timeoutMs = opts.config.webhook.requestTimeoutMs || 12000
+  const timeoutMs = opts.config.webhook.requestTimeoutMs || 25000
   const timeout = setTimeout(() => controller.abort(), timeoutMs)
   const onAbort = () => controller.abort()
   if (opts.signal) {
@@ -135,16 +182,15 @@ export async function submitBooking(req: BookingRequest, opts: SubmitOptions): P
       signal: controller.signal,
     })
 
-    const contentType = res.headers.get('content-type') || ''
-    const isJson = contentType.includes('application/json')
-    const data = isJson ? await res.json().catch(() => null) : await res.text().catch(() => null)
+    const data: unknown = await res.text().catch(() => '')
 
     if (!res.ok) {
+      const { obj, text } = unwrapPayload(data)
       const detail =
-        (data && typeof data === 'object' && ('message' in data || 'error' in data)
-          ? String((data as { message?: string; error?: string }).message || (data as { error?: string }).error)
-          : typeof data === 'string'
-            ? data.slice(0, 180)
+        (obj
+          ? (typeof obj.message === 'string' && obj.message.trim()) || (typeof obj.error === 'string' && obj.error.trim()) || ''
+          : text
+            ? text.slice(0, 180)
             : '') || `HTTP ${res.status}`
       const status: BookingStatus = res.status === 409 ? 'conflict' : res.status === 403 || res.status === 400 ? 'blocked' : 'error'
       return {
@@ -156,7 +202,7 @@ export async function submitBooking(req: BookingRequest, opts: SubmitOptions): P
       }
     }
 
-    return normalizeResponse(data, req.action)
+    return normalizeResponse(data, req.action, res.ok)
   } catch (err) {
     const isAbort = err instanceof DOMException && err.name === 'AbortError'
     return {
@@ -166,7 +212,7 @@ export async function submitBooking(req: BookingRequest, opts: SubmitOptions): P
       errorCode: isAbort ? 'TIMEOUT' : 'NETWORK_ERROR',
       message: isAbort
         ? `La solicitud tardó más de ${timeoutMs / 1000}s. Verifica tu conexión o el webhook e intenta de nuevo.`
-        : 'No se pudo conectar con el webhook. Revisa la URL, CORS/HTTPS o tu conexión e intenta de nuevo.',
+        : 'Solicitud enviada al webhook de n8n (fallback por error de red): no se recibió confirmación. Revisa la URL, CORS/HTTPS o tu conexión e inténtalo de nuevo.',
     }
   } finally {
     clearTimeout(timeout)
