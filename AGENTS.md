@@ -12,7 +12,7 @@ Este archivo define las reglas operativas obligatorias para agentes y desarrolla
 | Prefijo | Etiqueta oficial | Uso |
 | --- | --- | --- |
 | `00 - [CORE]` | `Ops Agencia` | Motor de onboarding automático. No se clona por clínica. |
-| `01-02 - [SHARED]` | `Compartido DentaPlus` | Flujos centrales multi-clínica: `Guardar Cita` (`01`) y `Webhook Reserva Landing` (`02`). No se clonan. |
+| `01-03 - [SHARED]` | `Compartido DentaPlus` | Flujos centrales multi-clnica: `Guardar Cita` (`01`), `Webhook Reserva Landing` (`02`) y `Cierre y Limpieza de Citas` (`03`, diario 00:15 America/Bogota, `DENTAPLUS_SHEETS_IDS` multi-tenant en Docker; lectura tolerante de triggers; respeta citas futuras y `Cancelada`/`Reagendada`). No se clonan.
 | `10-11 - [TOOL]/[AGENT]` | `Plantilla DentaPlus` | Herramientas y Agente Recepcionista clonables por clínica (`10` tools, `11` agente). |
 | `20-22 - [CRON]` | `Plantilla DentaPlus` | Recordatorios automáticos (`20`), recordatorio de asistencia (`21`) y limpieza/cierre de citas (`22`). |
 | `99 - [OPS]` | `Plantilla DentaPlus` | Manejo y alertas de errores. |
@@ -23,14 +23,14 @@ Todo workflow nuevo debe respetar este prefijo y esta etiqueta. No mezclar flujo
 
 ### Pestaña `Pacientes`
 
-`ID`, `Nombre`, `Telefono`, `Email`, `Fecha_nacimiento`, `Notas`, `Fecha_registro`.
+`ID`, `Nombre`, `Telfono`, `Email`, `Fecha_nacimiento`, `Notas`, `Fecha_registro`.
 
 ### Pestaña `Citas` (13 columnas, en este orden)
 
 1. `ID`
 2. `Event_ID_Google`
 3. `Paciente_Nombre`
-4. `Paciente_Telefono`
+4. `Paciente_Telfono`
 5. `Fecha_Cita`
 6. `Hora_Cita`
 7. `Tipo_Cita`

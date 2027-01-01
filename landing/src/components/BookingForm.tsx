@@ -245,7 +245,7 @@ export function BookingForm({ demoMode, selectedPlan, refreshKey, onOpenSimulato
 
             <div className="sm:col-span-2">
               <button type="submit" className="btn-primary w-full" disabled={loading || (action !== 'cancel' && action !== 'availability' && slots.length === 0 && !closed)}>
-                {loading ? 'Procesando…' : ACTION_LABELS[action]}
+                {loading ? 'Procesando...' : ACTION_LABELS[action]}
               </button>
             </div>
           </form>
@@ -257,7 +257,7 @@ export function BookingForm({ demoMode, selectedPlan, refreshKey, onOpenSimulato
             >
               <p className="font-semibold">
                 {result.ok
-                  ? '�o" Listo'
+                  ? 'Listo'
                   : result.status === 'conflict'
                     ? 'Horario en conflicto'
                     : result.status === 'blocked'

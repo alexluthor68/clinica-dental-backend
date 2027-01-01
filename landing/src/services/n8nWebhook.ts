@@ -172,6 +172,9 @@ export async function submitBooking(req: BookingRequest, opts: SubmitOptions): P
       'Accept': 'application/json',
       'Idempotency-Key': idempotencyKey,
     }
+    // Token publico de bajo privilegio para el webhook de la landing (VITE_BOOKING_WEBHOOK_TOKEN).
+    // Nota: al ser una SPA estatica, este valor es visible en el cliente; no usar secretos reales.
+    // Para produccion se recomienda proxy/backend propio o validacion reforzada en n8n.
     const token = opts.config.webhook.token.trim()
     if (token) headers['x-webhook-token'] = token
 
