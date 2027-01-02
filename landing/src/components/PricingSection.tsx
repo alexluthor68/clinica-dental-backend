@@ -24,7 +24,7 @@ export function PricingSection({ onSelectPlan }: Props) {
             >
               {plan.highlighted && (
                 <span className="absolute -top-3 right-6 rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-white" style={{ background: 'var(--color-accent)', color: '#1C1917' }}>
-                  Más elegido
+                  Más recomendado
                 </span>
               )}
               <h3 className={`font-display text-2xl ${plan.highlighted ? 'text-white' : 'text-[var(--color-secondary)]'}`}>{plan.name}</h3>
@@ -32,7 +32,10 @@ export function PricingSection({ onSelectPlan }: Props) {
                 {formatCop(plan.monthlyCop)} <span className={`text-sm font-medium ${plan.highlighted ? 'text-white/70' : 'text-slate-500'}`}>/ mes</span>
               </p>
               <p className={`mt-1 text-xs ${plan.highlighted ? 'text-white/70' : 'text-slate-500'}`}>
-                + setup único de {formatCop(plan.setupCop)} · Piloto {pricing.pilotDays} días
+                Implementación (pago único): {formatCop(plan.setupCop)}
+              </p>
+              <p className={`mt-1 text-[11px] ${plan.highlighted ? 'text-white/60' : 'text-slate-400'}`}>
+                Piloto {pricing.pilotDays} días incluido
               </p>
               <ul className="mt-6 space-y-3 text-sm">
                 {plan.features.map((f) => (
